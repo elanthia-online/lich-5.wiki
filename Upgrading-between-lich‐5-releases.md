@@ -72,10 +72,10 @@ If you started on a lich-5 version already (Check your screenshot, or notes from
 
 If you started on lich-4, you may want to copy over some files. Namely:
 1. Navigate to your Old Lich data folder `lich\data` and copy the entry.dat file.
-    - Navigate to your New Lich 5 data folder `lich5\data` and paste your entry.dat file.
+    - Navigate to your New Lich 5 data folder `lich-5\data` and paste your entry.dat file.
 2. Navigate to your Old Lich data folder `lich\data` and copy the lich.db3 file.
-    - Navigate to your New Lich 5 data folder `lich5\data` and paste your lich.db3 file.
+    - Navigate to your New Lich 5 data folder `lich-5\data` and paste your lich.db3 file.
 3. Navigate to your Old Lich data folder `lich\data` and copy the alias.db3 file.
-    - Navigate to your New Lich 5 data folder `lich5\data` and paste your alias.db3 file.
+    - Navigate to your New Lich 5 data folder `lich-5\data` and paste your alias.db3 file.
 
 At this point, everything should be updated and good to go. If you use genie, you need to update your ruby path. Run `;version` again, and copy paste that into your [relevant genie settings](https://github.com/GenieClient/Genie4/wiki/02.-Connecting-and-Profiles#lich-connect).
