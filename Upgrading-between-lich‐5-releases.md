@@ -2,7 +2,7 @@ First, run `;version` so you can get some baseline information.
 
 In the screenshot below, we can see my `Ruby version` and my `Lich version` (along with some other data we'll reference later.
 
-If your Ruby version is 3.2.2 (like in my screenshot) or higher, you can probably just do an in-place lich-update. See link here: <insert link here>
+If your Ruby version is 3.2.2 (like in my screenshot) or higher, you can probably just do an in-place lich-update. `Login a single character and proceed to ;lich5-update --update`
 
 These instructions apply regardless of your lich version, note.
 
