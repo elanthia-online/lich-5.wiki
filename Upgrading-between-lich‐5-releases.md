@@ -12,7 +12,7 @@ If your Lich version is 5.x, skip the next step. If your Lich version is lower t
 
 Exit the game after capturing all the info in that screenshot (maybe take a screenshot of your own for easy reference, or copy-paste the output to a text file for easy copy-paste reference...)
 
-What we're going to be doing now is uninstalling old Lich, and then re-installing the latest lich (at time of writing, it is 5.8.1, but head over to https://github.com/elanthia-online/lich-5 and click on the link for whatever is the then-current latest release. See screenshot below.)
+What we're going to be doing now is uninstalling old Lich, and then re-installing the latest lich (at time of writing, it is 5.8.1, but head over to https://github.com/elanthia-online/lich-5/releases/latest and the Ruby4Lich5.exe file for whatever is the then-current latest release. See screenshot below.)
 
 ![lich-5-latest](https://github.com/elanthia-online/lich-5/assets/93822896/a6be9b34-df31-4a58-8671-0a1518c44404)
 
