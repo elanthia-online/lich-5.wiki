@@ -1,5 +1,3 @@
-Some of this might turn out DR specific, but let's get started.
-
 First, run `;version` so you can get some baseline information.
 
 In the screenshot below, we can see my `Ruby version` and my `Lich version` (along with some other data we'll reference later.
