@@ -86,4 +86,24 @@ If you started on lich-4, or your lich location changed, you may want to copy ov
     - Navigate to your Old Lich data folder `oldlich\scripts\profiles` and copy all your YAMLs.
     - Navigate to your New Lich 5 data folder `lich-5\scripts\profiles` and paste all your YAMLs.
 
-At this point, everything should be updated and good to go. If you use genie, you need to update your ruby path. Run `;version` again, and copy paste that into your [relevant genie settings](https://github.com/GenieClient/Genie4/wiki/02.-Connecting-and-Profiles#lich-connect).
+At this point, everything should be updated and good to go. You can double-click the new lich.rbw, which will open the launcher, and you can then login to the game and use Wrayth from here, as documented in [this write-up](https://github.com/rpherbig/dr-scripts/wiki/First-Time-Setup). 
+
+If you use genie, you need to update your ruby, and lich paths. 
+
+Your Ruby Path should be Something like `C:\Ruby4Lich5\3.3.0\bin\ruby.exe` The `3.3.0` is the Ruby version included with Lich 5.8.1. Yours might vary. The way to find out the correct path is to navigate to `C:\Ruby4Lich5` and look for the highest version you have listed. See screenshot:
+
+![r4l](https://github.com/elanthia-online/lich-5/assets/93822896/c005cffd-f9ce-4ef2-a20b-8395db847a8f)
+
+In my example it is 3.3.0 so we set our Ruby Path to `#config rubypath C:\ruby4lich5\3.3.0\bin\ruby.exe`
+
+Your Lich Path will look something like `C:\Ruby4Lich5\Lich5\lich.rbw` or if you're using lich on desktop, as the default installer does... `C:\Users\myself\Desktop\Lich5\lich.rbw`
+
+In my example, my lich path is `C:\Users\myself\Desktop\Lich5\lich.rbw` so we set our Lich Path to `#config lichpath C:\Users\myself\Desktop\Lich5\lich.rbw`
+
+Then we run `#config save`
+
+At this point, if you have been very lucky... you should be able to `#lc` and everything should work as expect. 
+
+[Additional details about genie here:](https://github.com/GenieClient/Genie4/wiki/02.-Connecting-and-Profiles#lich-connect).
+
+Any feedback on these instructions, please reach out to discord:destahd or github:MahtraDR. Thank you!
