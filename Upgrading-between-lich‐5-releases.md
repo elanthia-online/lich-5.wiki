@@ -1,4 +1,4 @@
-1. Capturing some useful data from your existing install.
+## 1. Capturing some useful data from your existing install.
 
 First, run `;version` so you can get some baseline information.
 
@@ -10,7 +10,7 @@ If your Ruby version is 3.2.2 (like in my screenshot) or higher, stop here and j
 
 Exit the game after capturing all the info in that screenshot (maybe take a screenshot of your own for easy reference, or copy-paste the output to a text file for easy copy-paste reference...)
 
-2. Download new lich
+## 2. Download new lich
 
 Head over to https://github.com/elanthia-online/lich-5/releases/latest and download the Ruby4Lich5.exe filefor the then-current latest release. See screenshot below. (As of writing, 5.8.1 is the what the link takes me to as the latest release.)
 
@@ -18,8 +18,7 @@ Make a note where you've saved Ruby4Lich5.exe. I like to keep it in my Downloads
 
 ![lich-5-latest](https://github.com/elanthia-online/lich-5/assets/93822896/8d966727-f0ac-41a4-8d63-688678a1ebb5)
 
-
-3. Uninstalling Lich
+## 3. Uninstalling Lich
 
 In your search bar type `programs`, which should then give you an option for the `Add or remove programs` settings page. (See screenshot below)
 
@@ -47,9 +46,11 @@ Wait patiently till the uninstaller finishes
 
 ![image](https://github.com/elanthia-online/lich-5/assets/93822896/27a6ee0a-7f7b-47ee-a338-bf6dba591586)
 
-4. Reboot
+## 4. Reboot
 
-5. Install new lich
+It's a pain, but them's the breaks. Reboot please. :)
+
+## 5. Install new lich
 
 Head back to your downloaded `Ruby4Lich5.exe` installer and double click it.
 
@@ -71,7 +72,7 @@ Wait patiently for the installer to finish...
 
 ![image](https://github.com/elanthia-online/lich-5/assets/93822896/b43f59d4-35ea-493d-9de4-5b7408be4e67)
 
-5. Reconcile old settings into your new folder.
+## 6. Reconcile old settings into your new folder.
 
 As of this writing, the lich installer puts the new version of the lich5 folder in your desktop. This may not be where your original lich install is/was. If it isn't, or if this is a new installation. (Check your screenshot, or notes from the very start of this process...)
 
@@ -88,7 +89,7 @@ If you started on lich-4, or your lich location changed, you may want to copy ov
 
 At this point, everything should be updated and good to go. You can double-click the new lich.rbw, which will open the launcher, and you can then login to the game and use Wrayth from here, as documented in [this write-up](https://github.com/rpherbig/dr-scripts/wiki/First-Time-Setup). 
 
-If you use genie, you need to update your ruby, and lich paths. 
+## 7. If you use genie, you need to update your ruby, and lich paths. 
 
 Your Ruby Path should be Something like `C:\Ruby4Lich5\3.3.0\bin\ruby.exe` The `3.3.0` is the Ruby version included with Lich 5.8.1. Yours might vary. The way to find out the correct path is to navigate to `C:\Ruby4Lich5` and look for the highest version you have listed. See screenshot:
 
