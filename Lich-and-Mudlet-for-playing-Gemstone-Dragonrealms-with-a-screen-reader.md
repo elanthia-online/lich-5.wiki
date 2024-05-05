@@ -12,9 +12,9 @@ When we combine Lich, and Mudlet, we have an excellent platform for someone to p
 Simutronics games are XML based, and Mudlet isn't an XML enabled client. As such, we need to squelch raw XML output from the game. For this we create a trigger to hide the XML feed from our screen reader.
 
 1. Add trigger
-2. Name: Squelch Strings
-3. Under 1. Add .+ and select Perl Regex
-4. Where is says Add your Lua code here add the following two lines
+  - Name: Squelch Strings
+  - Under 1. Add .+ and select Perl Regex
+  - Where is says Add your Lua code here add the following two lines
 ```
 selectString("&gt;", 1)
 replace("")
