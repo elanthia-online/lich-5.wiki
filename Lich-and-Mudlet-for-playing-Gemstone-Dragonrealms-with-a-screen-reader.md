@@ -7,7 +7,7 @@ When we combine Lich, and Mudlet, we have an excellent platform for someone to p
 > Note: The help of a sighted person is required one time for the initial installation and configuration of Lich. They will need to input your username and password into the Lich launcher one time.
 
 1. [Download and install Mudlet](https://www.mudlet.org/download/)
-2. [Download and install Lich as documented](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich)
+2. [Download and install Lich](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich)
 
 Simutronics games are XML based, and Mudlet isn't an XML enabled client. As such, we need to squelch raw XML output from the game. For this we create a trigger to hide the XML feed from our screen reader.
 
