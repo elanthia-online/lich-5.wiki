@@ -1,0 +1,24 @@
+# **Before proceeding to install Lich, please ensure you can get into the game using Wrayth without Lich**
+
+## 1. Installing Lich/Ruby for the first time.
+  - Windows steps
+    - [Download the latest Lich release for Windows](https://github.com/elanthia-online/lich-5/wiki/Downloading-the-latest-Lich-release-for-Windows)
+    - [Install Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/A-visual-guide-to-installing-Lich-on-Windows)
+    - [Log into the game with Lich for the first time](https://github.com/elanthia-online/lich-5/wiki/Logging-into-Dragonrealms-or-Gemstone-with-Lich-for-the-first-time)
+  - Linux steps
+  - Mac steps
+
+## 2. Upgrading Lich/Ruby from a previous version.
+  - Windows steps
+    - [Capture some useful data from your existing Lich install](https://github.com/elanthia-online/lich-5/wiki/Capturing-some-useful-data-from-your-existing-Lich-install)
+    - [Uninstall Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows)
+    - [Reconcile settings new and old Lich installations](https://github.com/elanthia-online/lich-5/wiki/Reconcile-settings-between-new-and-old-Lich-installations)
+
+## 3. Game-specific procedures
+  - [Dragonrealms](https://github.com/rpherbig/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
+  - GS
+
+## 4. Front-End Procedures
+  - [Genie](https://github.com/rpherbig/dr-scripts/wiki/Genie)
+  - [Frostbite](https://github.com/rpherbig/dr-scripts/wiki/Frostbite)
+  - Avalon
