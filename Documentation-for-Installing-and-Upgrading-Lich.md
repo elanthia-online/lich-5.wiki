@@ -8,6 +8,7 @@
     - Proceed to Game-specific procedures
   - Linux steps
   - Mac steps
+    - [Detailed in the GS Wiki, applies to DR, and GS](https://gswiki.play.net/Lich:Software/Mac_Installation)
 
 ## 2. If you are upgrading Lich/Ruby from a previous version. Start here instead.
   - Windows steps
