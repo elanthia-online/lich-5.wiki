@@ -8,7 +8,7 @@
     - Proceed to Game-specific procedures
   - Linux steps
   - Mac steps
-    - [Detailed in the GS Wiki, applies to DR, and GS](https://gswiki.play.net/Lich:Software/Mac_Installation)
+    - [Detailed in the GS Wiki, applies to DR, and GS. Uses Avalon as a Front End](https://gswiki.play.net/Lich:Software/Mac_Installation)
 
 ## 2. If you are upgrading Lich/Ruby from a previous version. Start here instead.
   - Windows steps
@@ -24,4 +24,3 @@
 ## 4. Front-End Procedures
   - [Genie](https://github.com/rpherbig/dr-scripts/wiki/Genie)
   - [Frostbite](https://github.com/rpherbig/dr-scripts/wiki/Frostbite)
-  - Avalon
