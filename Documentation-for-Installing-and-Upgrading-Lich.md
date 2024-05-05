@@ -5,7 +5,7 @@
     1. [Download the latest Lich release for Windows](https://github.com/elanthia-online/lich-5/wiki/Downloading-the-latest-Lich-release-for-Windows)
     2. [Install Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/A-visual-guide-to-installing-Lich-on-Windows)
     3. [Log into the game with Lich for the first time](https://github.com/elanthia-online/lich-5/wiki/Logging-into-Dragonrealms-or-Gemstone-with-Lich-for-the-first-time)
-    4. Proceed to Game-specific procedures
+    4. Proceed to Game-specific procedures if playing Dragonrealms.
   - Linux steps
   - Mac steps
     - [Detailed in the GS Wiki, applies to DR, and GS. Uses Avalon as a Front End](https://gswiki.play.net/Lich:Software/Mac_Installation)
@@ -19,7 +19,6 @@
 
 ## 3. Game-specific procedures
   - [Dragonrealms](https://github.com/rpherbig/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
-  - GS
 
 ## 4. Front-End Procedures
   - [Genie](https://github.com/rpherbig/dr-scripts/wiki/Genie)
