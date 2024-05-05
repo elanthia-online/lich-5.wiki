@@ -13,9 +13,10 @@
 ## 2. If you are upgrading Lich/Ruby from a previous version. Start here instead.
   - Windows steps
     1. [Capture some useful data from your existing Lich install](https://github.com/elanthia-online/lich-5/wiki/Capturing-some-useful-data-from-your-existing-Lich-install)
-    2. [Uninstall Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows)
-    3. [Reconcile settings new and old Lich installations](https://github.com/elanthia-online/lich-5/wiki/Reconcile-settings-between-new-and-old-Lich-installations)
-    4. Proceed to Front-End Procedures if relevant, else, you're done!
+    2. If your Ruby version is 3.2.2 or higher, skip steps 3, and 4. Just do an in-place lich-update: Login a single character and run `;lich5-update --update`
+    3. [Uninstall Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows)
+    4. [Reconcile settings new and old Lich installations](https://github.com/elanthia-online/lich-5/wiki/Reconcile-settings-between-new-and-old-Lich-installations)
+    5. Proceed to Front-End Procedures if relevant, else, you're done!
 
 ## 3. Game-specific procedures
   - [Dragonrealms](https://github.com/rpherbig/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
