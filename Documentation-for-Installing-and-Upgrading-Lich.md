@@ -1,6 +1,6 @@
 # **Before proceeding to install Lich, please ensure you can get into the game using Wrayth without Lich**
 
-## 1. Installing Lich/Ruby for the first time.
+## 1. If you are installing Lich/Ruby for the first time. Start here.
   - Windows steps
     - [Download the latest Lich release for Windows](https://github.com/elanthia-online/lich-5/wiki/Downloading-the-latest-Lich-release-for-Windows)
     - [Install Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/A-visual-guide-to-installing-Lich-on-Windows)
@@ -9,7 +9,7 @@
   - Linux steps
   - Mac steps
 
-## 2. Upgrading Lich/Ruby from a previous version.
+## 2. If you are upgrading Lich/Ruby from a previous version. Start here instead.
   - Windows steps
     - [Capture some useful data from your existing Lich install](https://github.com/elanthia-online/lich-5/wiki/Capturing-some-useful-data-from-your-existing-Lich-install)
     - [Uninstall Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows)
