@@ -26,7 +26,7 @@ After going through the first-time Lich setup, and saving your login info, you c
 .\lich.rbw --login YourCharacterNameYouSavedTheLoginToEarlier --without-frontend --detachable-client=8000
 ```
 
-> Note: This process can be drastically simplified by creating a bat file to automate it. Simply create a file named CharacterName.bat (name it for your character) and inside put the following:
+> Note: This process can be drastically simplified by creating a bat file to automate it. Simply create a file named CharacterName.bat (name it for your character) inside your lich folder and inside put the following:
 ```
 @echo off
 cd c:\ruby4lich5\lich5
