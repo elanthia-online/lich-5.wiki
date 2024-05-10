@@ -1,6 +1,6 @@
 First, run `;version` so you can get some baseline information.
 
-In the screenshot below, we can see my `Ruby version` and my `Lich version` and my `Lich Location` which is the location of my lich installation before I start the process.
+In the screenshot below, we can see my `Ruby version` and my `Lich version` and my `LICH_DIR` which is the location of my lich installation before I start the process.
 
 ![image](https://github.com/elanthia-online/lich-5/assets/93822896/80ee7b82-d3f1-4201-befd-99ce3fc5a510)
 
