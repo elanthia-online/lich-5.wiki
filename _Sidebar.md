@@ -1,2 +1,2 @@
   * [Home](https://github.com/elanthia-online/lich-5/wiki)
-  * [Installation](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich)
+  * [Installation Home](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich)
