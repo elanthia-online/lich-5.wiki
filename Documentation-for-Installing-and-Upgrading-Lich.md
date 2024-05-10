@@ -13,10 +13,11 @@
 ## 2. If you are upgrading Lich/Ruby from a previous version. Start here instead.
   - Windows steps
     1. [Capture some useful data from your existing Lich install](https://github.com/elanthia-online/lich-5/wiki/Capturing-some-useful-data-from-your-existing-Lich-install)
-    2. If your Ruby version is 3.2.2 or higher, Just do an in-place lich-update: Login a single character and run `;lich5-update --update`. Skip steps 3, four, and 5.
+    2. If your Ruby version is 3.2.2 or higher, Just do an in-place lich-update: Login a single character and run `;lich5-update --update`. Skip steps 3, 4, and 5.
     3. [Uninstall Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows)
-    4. [Install Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/A-visual-guide-to-installing-Lich-on-Windows)
-    5. [Reconcile settings new and old Lich installations](https://github.com/elanthia-online/lich-5/wiki/Reconcile-settings-between-new-and-old-Lich-installations)
+    4. [Download the latest Lich release for Windows](https://github.com/elanthia-online/lich-5/wiki/Downloading-the-latest-Lich-release-for-Windows)
+    5. [Install Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/A-visual-guide-to-installing-Lich-on-Windows)    
+        - Be sure to select the same location as your lich5 folder was from step 1 above so it gets upgraded correctly.
     6. Proceed to Front-End Procedures if relevant, else, you're done!
 
 ## 3. Game-specific procedures
