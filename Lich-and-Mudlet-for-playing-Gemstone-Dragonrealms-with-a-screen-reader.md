@@ -4,7 +4,14 @@ Lich is a scripting engine for Simutronics based games. It is compatible with Dr
 
 When we combine Lich, and Mudlet, we have an excellent platform for someone to play Gemstone, or Dragonrealms with the help of a screen reader.
 
-> Note: The help of a sighted person is required one time for the initial installation and configuration of Lich. They will need to input your username and password into the Lich launcher one time.
+> Note:
+> While it is easier to have a sighted person fill in the initial user details into the Lich launcher, it can be done independently by using your screen reader's OCR and mouse routing functions, like so. Please note that this has only been tested using NVDA and JAWS, yourmileage may vary using Narrator.
+
+> 1. After first opening the launcher, hit tab once. Pressing backspace at this point should result in the generic Windows "you can't do that' noise. This is the username field.
+> 2. After filling in your username hit tab, you're now in the password field. Type your password and hit enter.
+> 3. Invoke OCR on your screen reader, preferably on the entire window. For NVDA this involves object navigating to the level of the lich window and using NVDA+r.
+> 4. Find your character name in the resulting output, either route mouse (NVDA+shift+m) or don't (JAWS moves mouse by itself) and click.
+> 5. Do the same for the "save this character"  checkbox, and subsequently the "Play" button.
 
 If you are not familiar with Mudlet, the [writeup on the Mudlet wiki on using Screenreaders](https://wiki.mudlet.org/w/Manual:Screen_Readers) is highly recommended.
 
@@ -59,7 +66,5 @@ start lich.rbw --login YourCharacterNameYouSavedTheLoginToEarlier --without-fron
 ```
 
 > Please make sure to replace `YourCharacterNameYouSavedTheLoginToEarlier` with your actual character name!
-
-In Mudlet, create a profile for, and connect to localhost port 8000
 
 Any questions or feedback, please feel free to contact me directly on Discord. My username is destahd.
