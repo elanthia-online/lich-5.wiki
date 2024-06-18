@@ -2,4 +2,4 @@ Head over to https://github.com/elanthia-online/lich-5/releases/latest and downl
 
 Make a note where you've saved Ruby4Lich5.exe. I like to keep it in my Downloads folder.
 
-![lich-5-latest](https://github.com/elanthia-online/lich-5/assets/93822896/8d966727-f0ac-41a4-8d63-688678a1ebb5)
+![lich-5-latest](https://github.com/elanthia-online/lich-5/assets/93822896/7bc96832-4758-4b6b-b394-3308344856bd)
