@@ -1,5 +1,3 @@
-Head over to https://github.com/elanthia-online/lich-5/releases/latest and download the Ruby4Lich5.exe file for the then-current latest release. See screenshot below. (As of writing, 5.9.2 is the what the link takes me to as the latest release.)
+Download the latest version by going to https://github.com/elanthia-online/lich-5/releases/latest/download/Ruby4Lich5.exe
 
 Make a note where you've saved Ruby4Lich5.exe. I like to keep it in my Downloads folder.
-
-![lich-5-latest](https://github.com/elanthia-online/lich-5/assets/93822896/7bc96832-4758-4b6b-b394-3308344856bd)
