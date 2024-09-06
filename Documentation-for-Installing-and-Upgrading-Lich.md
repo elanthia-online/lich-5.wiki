@@ -7,7 +7,8 @@
     3. [Log into the game with Lich for the first time](https://github.com/elanthia-online/lich-5/wiki/Logging-into-Dragonrealms-or-Gemstone-with-Lich-for-the-first-time)
     4. Proceed to Game-specific procedures if playing Dragonrealms.
   - Linux steps
-    - [Detailed in the GS wiki. Applies to DR, and to GS.](https://gswiki.play.net/Lich:Software/Installation#Fedora)
+    - [Fedora - Detailed in the GS wiki. Applies to DR, and to GS.](https://gswiki.play.net/Lich:Software/Installation#Fedora)
+    - [Ubuntu/Debian - Detailed in the GS wiki. Applies to DR, and to GS.](https://gswiki.play.net/Lich:Software/Installation#Chromebook_&_Debian_variants)
   - Mac steps
     - [Detailed in the GS Wiki. Applies to DR, and GS. Uses Avalon as a Front End](https://gswiki.play.net/Lich:Software/Mac_Installation)
 
