@@ -34,3 +34,4 @@
   - [Frostbite (on Windows or Linux)](https://github.com/rpherbig/dr-scripts/wiki/Frostbite)
   - [Mudlet for use with screenreaders](https://github.com/elanthia-online/lich-5/wiki/Lich-and-Mudlet-for-playing-Gemstone-Dragonrealms-with-a-screen-reader)
   - [Profanity](https://gswiki.play.net/Lich:Profanity)
+  - [Warlock](https://github.com/sproctor/warlock3/wiki/Lich-support)
