@@ -27,11 +27,11 @@
     6. Proceed to Front-End Procedures if relevant, else, you're done!
 
 ## 3. Game-specific procedures
-  - [Dragonrealms](https://github.com/rpherbig/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
+  - [Dragonrealms](https://github.com/elanthia-online/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
 
 ## 4. Front-End Procedures
-  - [Genie](https://github.com/rpherbig/dr-scripts/wiki/Genie)
-  - [Frostbite (on Windows or Linux)](https://github.com/rpherbig/dr-scripts/wiki/Frostbite)
+  - [Genie](https://github.com/elanthia-online/dr-scripts/wiki/Genie)
+  - [Frostbite (on Windows or Linux)](https://github.com/elanthia-online/dr-scripts/wiki/Frostbite)
   - [Mudlet for use with screenreaders](https://github.com/elanthia-online/lich-5/wiki/Lich-and-Mudlet-for-playing-Gemstone-Dragonrealms-with-a-screen-reader)
   - [Profanity](https://gswiki.play.net/Lich:Profanity)
   - [Warlock](https://github.com/sproctor/warlock3/wiki/Lich-support)
