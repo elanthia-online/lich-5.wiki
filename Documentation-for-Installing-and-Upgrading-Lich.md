@@ -13,6 +13,8 @@
     - [Detailed in the GS Wiki. Applies to DR, and GS. Uses Avalon as a Front End](https://gswiki.play.net/Lich:Software/Mac_Installation)
 
 ## 2. If you are upgrading Lich/Ruby from a previous version. Start here instead.
+  - Universal step - If this works, skip to Front-End Procedures
+    `;lich5-update --update`
   - Windows steps
     1. [Capture some useful data from your existing Lich install](https://github.com/elanthia-online/lich-5/wiki/Capturing-some-useful-data-from-your-existing-Lich-install)
     2. [Uninstall Ruby4Lich5 on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows)
