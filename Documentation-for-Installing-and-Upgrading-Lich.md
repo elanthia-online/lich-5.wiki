@@ -22,6 +22,7 @@
     5. Proceed to Front-End Procedures if relevant, else, you're done!
 
 ## 3. Game-specific procedures
+  - [Genie users need to set up paths first...](https://github.com/elanthia-online/dr-scripts/wiki/Genie)
   - [Dragonrealms](https://github.com/elanthia-online/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
 
 ## 4. Front-End Procedures
