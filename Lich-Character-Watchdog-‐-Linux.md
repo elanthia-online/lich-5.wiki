@@ -1,4 +1,4 @@
-# Lich Character Watchdog (Linux)
+# Lich Character Watchdog - Linux
  
 A Bash-based watchdog that ensures a specific Lich character session stays running on Linux. Detects whether the character is currently active using two signals (session file + process check) and relaunches Lich if either is missing. Scheduled via a **systemd user timer**.
  
