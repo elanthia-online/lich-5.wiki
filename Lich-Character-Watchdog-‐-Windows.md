@@ -5,7 +5,7 @@ A PowerShell-based watchdog that ensures a specific Lich character session stays
 > [!NOTE]
 > Linux and macOS instructions live on separate wiki pages:
 > - [Lich Character Watchdog (Linux)](Lich-Character-Watchdog-‐-Linux)
-> - [Lich Character Watchdog (macOS)](Lich-Character-Watchdog---macOS)
+> - [Lich Character Watchdog (macOS)](Lich-Character-Watchdog-‐-macOS)
  
 ## Table of Contents
  
