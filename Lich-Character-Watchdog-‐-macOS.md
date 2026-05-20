@@ -4,8 +4,8 @@ A Bash-based watchdog that ensures a specific Lich character session stays runni
  
 > [!NOTE]
 > Windows and Linux instructions live on separate wiki pages:
-> - [Lich Character Watchdog (Windows)](Lich-Character-Watchdog---Windows)
-> - [Lich Character Watchdog (Linux)](Lich-Character-Watchdog---Linux)
+> - [Lich Character Watchdog (Windows)](Lich-Character-Watchdog-‐-Windows)
+> - [Lich Character Watchdog (Linux)](Lich-Character-Watchdog-‐-Linux)
  
 ## Table of Contents
  
