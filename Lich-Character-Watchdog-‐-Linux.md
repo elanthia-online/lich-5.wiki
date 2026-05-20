@@ -5,7 +5,7 @@ A Bash-based watchdog that ensures a specific Lich character session stays runni
 > [!NOTE]
 > Windows and macOS instructions live on separate wiki pages:
 > - [Lich Character Watchdog (Windows)](Lich-Character-Watchdog-‐-Windows)
-> - [Lich Character Watchdog (macOS)](Lich-Character-Watchdog---macOS)
+> - [Lich Character Watchdog (macOS)](Lich-Character-Watchdog-‐-macOS)
  
 ## Table of Contents
  
