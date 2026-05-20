@@ -1,12 +1,12 @@
-# Lich Character Watchdog
+# Lich Character Watchdog (Windows)
  
-A PowerShell-based watchdog that ensures a specific Lich character session stays running on Windows. Detects whether the character is currently active using two signals (session file + process check) and relaunches Lich if either is missing.
-
+A PowerShell-based watchdog that ensures a specific Lich character session stays running on Windows. Detects whether the character is currently active using two signals (session file + process check) and relaunches Lich if either is missing. Scheduled via **Task Scheduler**.
+ 
 > [!NOTE]
-> Windows and macOS instructions live on separate wiki pages:
-> - [Lich Character Watchdog (Linux)](Lich-Character-Watchdog-‐-Linux)
-> - [Lich Character Watchdog (macOS)](Lich-Character-Watchdog-‐-MacOS)
-
+> Linux and macOS instructions live on separate wiki pages:
+> - [Lich Character Watchdog (Linux)](Lich-Character-Watchdog---Linux)
+> - [Lich Character Watchdog (macOS)](Lich-Character-Watchdog---macOS)
+ 
 ## Table of Contents
  
 - [How it works](#how-it-works)
