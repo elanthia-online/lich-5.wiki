@@ -22,6 +22,8 @@ Each change is confirmed with a message and **saved to Lich's settings database*
 | `;display uid` | Game RealID / unique room ID (`uNNNNNN`) | on | off |
 | `;display exits` | Non-obvious exits from mapdb (e.g. `go arched door`) | off | off |
 | `;display stringprocs` | Scripted/StringProc exits from mapdb (routable ones only) | off | off |
+| `;display roomlinks` | Render exits as clickable command links vs plain text | on | off |
+| `;display roommono` | Render the Lich room lines in monospace font vs the game font | off | on |
 | `;display flaguid` | *DragonRealms only* - see below | n/a | off |
 
 ### `;display lichid`
@@ -34,11 +36,21 @@ Shows the game's own unique room ID, rendered as `uNNNNNN` (or `**`/`unknown` wh
 
 ### `;display exits`
 
-Lists room exits that aren't obvious compass/`up`/`down`/`out` directions - typically `go`/`climb`-style exits (e.g. `go arched door`) recorded in the map database. They are shown as clickable command links (in frontends that support them).
+Lists room exits that aren't obvious compass/`up`/`down`/`out` directions - typically `go`/`climb`-style exits (e.g. `go arched door`) recorded in the map database. Whether they are clickable command links or plain text is controlled by `;display roomlinks` (see below).
 
 ### `;display stringprocs`
 
-Lists scripted "StringProc" exits from the map database (special movement like scripted climbs or workaround paths). Only exits with a valid travel time are shown, rendered as clickable `;go2` links. This is off by default because these lines can be long.
+Lists scripted "StringProc" exits from the map database (special movement like scripted climbs or workaround paths). Only exits with a valid travel time are shown. Whether they are clickable `;go2` links or plain text is controlled by `;display roomlinks` (see below). This is off by default because these lines can be long.
+
+### `;display roomlinks`
+
+Controls how the `Room Exits:` / `StringProcs:` entries are rendered. On (the default in GemStone) shows each exit as a clickable command link - clicking sends the movement command. Off (the default in DragonRealms) shows plain text instead, matching the look of the retired `roomnumbers.lic` script. This does not change which exits are listed, only whether they are clickable.
+
+### `;display roommono`
+
+Controls the font of the Lich-injected room lines (`Room Number:`, `Room Exits:`, `StringProcs:`). On (the default in DragonRealms) renders them in the fixed-width monospace font, matching the old `roomnumbers.lic` output; off (the default in GemStone) renders them in the normal proportional game font. The monospace style is only applied on frontends that support it (Wrayth, Stormfront, Genie); on other frontends the setting has no visible effect.
+
+`roomlinks` and `roommono` are independent - you can, for example, have monospace lines that still contain clickable links.
 
 ### `;display flaguid` *(DragonRealms only)*
 
