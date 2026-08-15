@@ -2,12 +2,17 @@
 
 > **Audience:** Lich core developers, script authors writing against the runtime
 > creature API, and LLM agents that need a complete, unambiguous model of the
-> module. This is a *reference*, not a tutorial. If you want a gentle,
-> task-oriented introduction for GemStone, read
-> [Using the Creature and Combat Systems in Lich Scripts (GemStone IV)](Gemstone-IV-Creature-&-Combat-Module-Guide).
-> This page documents **everything** in the creature module and is explicit
-> about what is **game-agnostic**, what is **DragonRealms-specific**, and what
-> is **GemStone-specific**.
+> module. This page documents **everything** in the creature module and is
+> explicit about what is **game-agnostic**, what is **DragonRealms-specific**,
+> and what is **GemStone-specific**.
+>
+> **This is the single canonical creature article.** It absorbed the former
+> *"Using the Creature and Combat Systems in Lich Scripts (GemStone IV)"* guide,
+> which was GemStone-only; that page has been removed and its GemStone-specific
+> material — including the whole **`Combat::Tracker`** analytics layer and the
+> `GameObj` migration — now lives in [§6 (GemStone-specific layer)](#6-gemstone-specific-layer)
+> below. It is written as a reference, not a tutorial; scripters new to the API
+> can read §6.5–§6.7 top-to-bottom for a worked GemStone walk-through.
 
 > **Scope note:** This page documents the runtime creature layer introduced by
 > the `CreatureBase` extraction (the shared mixin) and the DragonRealms creature
@@ -40,6 +45,9 @@
    - [6.2 `CreatureTemplate` — the bestiary](#62-creaturetemplate--the-bestiary)
    - [6.3 Bestiary support classes](#63-bestiary-support-classes)
    - [6.4 `Creature` facade (GS)](#64-creature-facade-gs)
+   - [6.5 `Combat::Tracker` — the GS combat analytics layer](#65-combattracker--the-gs-combat-analytics-layer)
+   - [6.6 Replacing `GameObj` (GS migration)](#66-replacing-gameobj-gs-migration)
+   - [6.7 Worked GemStone example](#67-worked-gemstone-example)
 7. [XML parser integration (the feed plumbing)](#7-xml-parser-integration-the-feed-plumbing)
 8. [The debug system (`$creature_debug`)](#8-the-debug-system-creature_debug)
 9. [Registry lifecycle & capacity](#9-registry-lifecycle--capacity)
@@ -489,13 +497,24 @@ creatures arrive through a **single structured room-object tag** carrying inline
 damage/injuries**, **UCS (Unarmed Combat System)** tracking, and the
 **bestiary** (`CreatureTemplate`).
 
-> Much of the GS HP/injury/UCS state is *populated by the GemStone Combat
-> tracker* (`Lich::Gemstone::Combat::Tracker`), which parses combat text. The
-> creature module *stores* it; the tracker *fills* it. See the
-> [GemStone Creature & Combat guide](Gemstone-IV-Creature-&-Combat-Module-Guide)
-> for the tracker side.
+> **Critical:** much of the GS HP/injury/UCS state is *populated by the GemStone
+> Combat tracker* (`Lich::Gemstone::Combat::Tracker`), which parses combat text.
+> The creature module *stores* it; the tracker *fills* it. The tracker is **OFF
+> by default** — until you `Combat::Tracker.enable!`, `hp_percent`,
+> `injured_locations`, `fatal_crit?`, UCS values, and message-driven statuses
+> stay at their empty defaults (full HP, no wounds). See
+> [§6.5](#65-combattracker--the-gs-combat-analytics-layer) for the full tracker
+> reference and the per-field "needs tracker?" matrix.
 
 ### 6.1 `CreatureInstance` (GS) — HP, injuries, UCS
+
+> **Populated by the Combat tracker.** The HP/damage, injury, and UCS fields
+> below only carry meaningful values once `Combat::Tracker.enable!` has run
+> ([§6.5](#65-combattracker--the-gs-combat-analytics-layer)). With the tracker
+> off, `damage_taken` is `0` (so `hp_percent` reads 100 and `dead?` is always
+> false), `injuries` is empty, and UCS readers return `nil`. Identity,
+> `crtr_flag?`, XML `has_status?`, `valid_target?`, and `template` do **not**
+> need the tracker.
 
 `class Lich::Gemstone::CreatureInstance; include Lich::Common::CreatureBase`.
 
@@ -623,6 +642,188 @@ ran.
 **GS has no feed entry points on the facade** (no `sync`/`feed_assess`) — GS
 creatures are registered directly by the XML parser's room-objs text path (see
 §7), which calls `Creature.register` + `sync_crtr_status`.
+
+### 6.5 `Combat::Tracker` — the GS combat analytics layer
+
+File: `lib/gemstone/combat/tracker.rb` (+ `parser.rb`, `processor.rb`,
+`async_processor.rb`, `defs/*.rb`). Module: `Lich::Gemstone::Combat::Tracker`.
+**GemStone-only.** Requires Lich **5.19.0+** (that release wired the tracker into
+the current Creature system).
+
+The tracker is the companion to the GS Creature module and the source of every
+"how the fight is going" field. It does **not** build its own creature list — it
+watches downstream combat text, resolves each attack/wound/effect to a creature
+by its exact `exist` id, and writes onto the **same** `CreatureInstance` objects
+`Creature.in_room`/`.targets` already return.
+
+**It is OFF by default.** Reading `hp_percent`/`injured_locations`/UCS with the
+tracker disabled returns empty defaults (full HP, no wounds). Enable once — the
+state **persists per character** and re-enables on next login:
+
+```ruby
+Combat = Lich::Gemstone::Combat unless defined?(Combat)
+Combat::Tracker.enable! unless Combat::Tracker.enabled?
+```
+
+#### What needs the tracker
+
+| Value | Source | Needs tracker? |
+|---|---|---|
+| `Creature.in_room` / `.targets` / `[]` / `.all` | XML room data | **No** |
+| `id`, `noun`, `name` | XML | **No** |
+| `crtr_flag?(:hostile/:dead/…)` | XML `<crtrStatus>` | **No** |
+| `has_status?` for a `<crtrStatus>` status | XML | **No** |
+| `valid_target?` | XML (dead flag + name/noun) | **No** |
+| `template` and its fields | bestiary files | **No** |
+| `hp_percent`, `current_hp`, `damage_taken`, `low_hp?`, `dead?` | tracker | **Yes** |
+| `injured?`, `injured_locations`, `injuries` | tracker | **Yes** |
+| `fatal_crit?` | tracker | **Yes** |
+| `ucs_position`, `ucs_tierup`, `smote?` | tracker | **Yes** |
+| message-driven statuses (`bind`, `web`, `entangle`, `hypnotism`, `sleep`, `blind`, `sunburst`, `poisoned`) | tracker | **Yes** |
+
+#### Public API (`class << self`)
+
+| Method | Notes |
+|---|---|
+| `enable!` | Start tracking; adds the downstream hook; persists `enabled: true`. No-op if already on. |
+| `disable!` | Stop tracking; persists `enabled: false`. |
+| `enabled?` | `@enabled && settings[:enabled]`. |
+| `configure(new_settings = {})` | **Merges** into current settings (unlike the base `Creature.configure`, which resets) and persists. |
+| `set_fallback_hp(n)` / `fallback_hp` | Shortcut for `configure(fallback_max_hp: n)` / read it back. |
+| `enable_debug!` / `disable_debug!` / `debug?` | Toggle verbose `[Combat]` logging (`enable_debug!` also forces `enabled: true`). |
+| `stats` | Live Hash: enabled state, buffer size, settings in effect, thread activity. |
+| `process(chunk)` / `combat_relevant?(line)` | **Internal** — the downstream hook calls these; scripts don't. |
+
+> There is **no** public `Combat::Tracker.settings` reader (the removed GS guide
+> listed one; it does not exist). Read the effective settings via
+> `Combat::Tracker.stats`.
+
+#### Settings (`DEFAULT_SETTINGS`)
+
+```ruby
+Combat::Tracker.configure(track_wounds: true, track_ucs: true, max_threads: 2)
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Master on/off (`enable!` sets true). |
+| `track_damage` | `true` | Record damage → drives HP estimates. |
+| `track_wounds` | `true` | Record critical wounds by body part (severity via `CritRanks`). |
+| `track_statuses` | `true` | Record message-driven status effects. |
+| `track_ucs` | `true` | Record UCS position/tierup/smite. |
+| `max_threads` | `2` | `1` = synchronous; `>1` = background pool (`concurrent` gem). |
+| `buffer_size` | `200` | Max game lines buffered between prompts. |
+| `fallback_max_hp` | `350` | Max HP assumed when a creature has no template (final fallback in `CreatureInstance#max_hp` before the hardcoded 400). |
+| `cleanup_interval` | `100` | Prune the creature registry every N processed chunks. |
+| `cleanup_max_age` | `600` | During cleanup, drop creatures older than N seconds. |
+
+#### Internals (for debugging)
+
+At `enable!` the tracker installs a persistent downstream-text hook. It buffers
+lines and, at each game prompt, processes the buffered chunk **only if it
+contains creatures** (`combat_relevant?`). Processing runs on a small thread pool
+so it never stalls the game, and the registry is pruned every `cleanup_interval`
+chunks. File roles: `tracker.rb` (public interface), `parser.rb` (recognizes
+combat lines, extracts the target from its bolded `<a exist noun>` link — same id
+the room roster keys on, which is why they always line up), `processor.rb`
+(attack → damage → crit look-ahead state machine), `async_processor.rb` (thread
+pool), `defs/attacks.rb`/`damage.rb`/`statuses.rb`/`ucs.rb` (pattern libraries).
+
+#### Two independent debug switches
+
+```ruby
+Creature.debug_on(:changes)     # Creature registration/status/flag changes (see §8)
+Combat::Tracker.enable_debug!   # Combat parsing/application details ([Combat] …)
+```
+
+### 6.6 Replacing `GameObj` (GS migration)
+
+The GS Creature module supersedes `GameObj.npcs` / `GameObj.targets` for combat.
+
+| Goal | Old (`GameObj`) | New (`Creature` / Combat) |
+|---|---|---|
+| Living creatures in room | `GameObj.npcs` (can be **`nil`**) | `Creature.in_room` (always an Array) |
+| Attackable hostiles | `GameObj.targets` (client target list) | `Creature.targets` (room roster, hostile + valid) |
+| First thing to attack | `GameObj.npcs.find { \|n\| n.status.nil? }` | `Creature.targets.first` |
+| Dead creatures in room | `GameObj.dead` | `Creature.in_room(:dead)` |
+| One creature by id | `GameObj.npcs.find { \|n\| n.id == id }` | `Creature[id]` |
+| Is it dead (server flag)? | `npc.status.to_s =~ /dead/` | `c.crtr_flag?(:dead)` |
+| Is it stunned? | parse the status string | `c.has_status?("stunned")` |
+| Can it act? | (none) | `c.muckled?` |
+| How hurt is it? | (none) | `c.hp_percent` (needs tracker) |
+| Where wounded? | (none) | `c.injured_locations` (needs tracker) |
+| UCS position | (none) | `c.ucs_position` (needs tracker) |
+| Does it skin? | (none) | `c.template&.treasure&.has_skin?` |
+
+Key behavioral differences that bite migrations:
+
+- **`GameObj.npcs` can be `nil`; `Creature.in_room`/`.targets` never are** (empty
+  Array on an empty room) — `Creature.in_room.each { }` is always safe.
+- **`Creature#id` is an `Integer`; `GameObj#id` is a `String`.** `creature.id ==
+  gameobj.id` is *always false* (`12345 == "12345"`). Bridge with
+  `creature.id.to_s == gameobj.id`. (`Creature[id]` itself accepts either — it
+  does `id.to_i`.)
+- **No single status string.** `GameObj#status` is one string (`nil` = alive); a
+  `CreatureInstance` can hold several statuses at once — use `dead?`,
+  `has_status?`, `crtr_flag?`, or `statuses`, never a regex on one string.
+- **`Creature.targets` ignores the client's selected-target list**, so it doesn't
+  go stale after a kill or a room change the way `GameObj.targets` can.
+- **`dead?` (HP-0) needs the tracker; `crtr_flag?(:dead)` is the authoritative
+  server flag** and works tracker-off. A creature can also die by fatal crit
+  (`fatal_crit?`) without HP reaching 0.
+
+Before / after — "attack everything, wounded first":
+
+```ruby
+# Old — no HP awareness
+loop do
+  target = (GameObj.npcs || []).find { |n| n.status.nil? }
+  break unless target
+  waitrt?; fput "attack ##{target.id}"; pause 1
+end
+
+# New — HP-aware (tracker enabled)
+Combat::Tracker.enable! unless Combat::Tracker.enabled?
+while (foe = Creature.targets.min_by { |c| c.hp_percent || 100 })
+  waitrt?; fput "attack ##{foe.id}"; pause 1   # `|| 100` attacks unknown-HP last
+end
+```
+
+### 6.7 Worked GemStone example
+
+Enables tracking, clears the room's hostiles most-wounded-first, then skins the
+corpses the bestiary marks skinnable. Illustrative (no movement/healing/bounty):
+
+```ruby
+Creature = Lich::Gemstone::Creature unless defined?(Creature)
+Combat   = Lich::Gemstone::Combat   unless defined?(Combat)
+
+# Guard: GemStone only, and only on a Lich new enough to have this API.
+unless XMLData.game =~ /^GS/ && defined?(Creature) && Creature.respond_to?(:targets)
+  respond "Needs GemStone IV on Lich 5.19.0+."; exit
+end
+
+Combat::Tracker.enable! unless Combat::Tracker.enabled?   # persists per character
+
+# Phase 1: clear the room. targets already excludes dead + decoys and requires
+# hostile, so the loop ends naturally when the room is clear.
+while (foe = Creature.targets.min_by { |c| c.hp_percent || 100 })
+  waitrt?
+  wounds = foe.injured_locations
+  respond "Attacking #{foe.name} — #{foe.hp_percent}% HP" +
+          (wounds.any? ? ", wounds: #{wounds.inspect}" : "")
+  fput "attack ##{foe.id}"   # exact-id targeting avoids noun ambiguity
+  pause 1
+end
+
+# Phase 2: skin skinnable corpses. crtr_flag?(:dead) is the server flag, so this
+# works tracker-off too.
+Creature.in_room(:dead).each do |corpse|
+  next unless corpse.template&.treasure&.has_skin?
+  waitrt?; respond "Skinning #{corpse.name}"; fput "skin ##{corpse.id}"
+end
+respond "Room clear."
+```
 
 ---
 
@@ -827,6 +1028,14 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 - **ID recycling.** Don't assume an `exist` id maps to one creature forever.
 - **Registry can refuse registration when full** — presence is still marked, but
   the creature won't appear in queries.
+- **GS only: the Combat tracker is off by default.** `hp_percent`,
+  `injured_locations`, `fatal_crit?`, and UCS values are empty until
+  `Combat::Tracker.enable!` runs once (persists per character). See §6.5.
+- **GS only: `Combat::Tracker.configure` merges; base `Creature.configure`
+  resets.** Two different config methods with opposite semantics — don't confuse
+  them.
+- **GS `CreatureInstance#id` is `Integer`; `GameObj#id` is `String`.** `==`
+  between them is always false; bridge with `.to_s` (see §6.6).
 
 ---
 
@@ -859,15 +1068,31 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 
 ### GemStone
 
+> Requires Lich **5.19.0+**. HP/wounds/UCS need the Combat tracker enabled.
+
 ```ruby
+# Turn on combat analytics (persists per character; no-op if already on)
+;e Lich::Gemstone::Combat::Tracker.enable! unless Lich::Gemstone::Combat::Tracker.enabled?
+
 # Everything in the room
 ;e Lich::Gemstone::Creature.in_room.each { |c| respond "#{c.id} #{c.name} hp=#{c.hp_percent}% dead=#{c.dead?} muckled=#{c.muckled?}" }
 
-# Attackable hostiles, wounded first
-;e Lich::Gemstone::Creature.targets.sort_by { |c| c.hp_percent || 100 }.each { |c| respond "#{c.noun} #{c.hp_percent}%" }
+# Attackable hostiles, wounded first (needs tracker for hp_percent)
+;e Lich::Gemstone::Creature.targets.sort_by { |c| c.hp_percent || 100 }.each { |c| respond "#{c.noun} #{c.hp_percent}% wounds=#{c.injured_locations.inspect}" }
+
+# Server dead flag (works tracker-off) vs HP-0 dead? (needs tracker)
+;e Lich::Gemstone::Creature.in_room(:dead).each { |c| respond "#{c.id} #{c.name} fatal_crit=#{c.fatal_crit?}" }
+
+# UCS state (unarmed)
+;e c = Lich::Gemstone::Creature.targets.first; respond c ? "pos=#{c.ucs_position.inspect} tierup=#{c.ucs_tierup.inspect} smote=#{c.smote?}" : "no target"
 
 # Bestiary lookup
 ;e t = Lich::Gemstone::CreatureTemplate['kobold']; respond t ? "#{t.name} lvl #{t.level} hp #{t.max_hp} skin=#{t.treasure.has_skin?}" : "no template"
+
+# Tracker controls
+;e Lich::Gemstone::Combat::Tracker.set_fallback_hp(500)
+;e respond Lich::Gemstone::Combat::Tracker.stats.inspect
+;e Lich::Gemstone::Combat::Tracker.enable_debug!   # verbose [Combat] logging
 ```
 
 ### Filter quick reference (both games)
