@@ -2,3 +2,5 @@
   * [Installation Home](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich)
   * [Creature Module — Developer & LLM Reference](https://github.com/elanthia-online/lich-5/wiki/Creature-Module-Developer-Reference)
   * [DragonRealms Rich XML Stream — Front-End Developer & LLM Reference](https://github.com/elanthia-online/lich-5/wiki/DragonRealms-Rich-XML-Stream-Developer-Reference)
+    * [Rich Stream — Front-End Adaptation Design (Lich)](https://github.com/elanthia-online/lich-5/wiki/Rich-Stream-Front-End-Adaptation-Design)
+    * [Front-End Client Strings Through Lich (Genie, Frostbite, Lichborne)](https://github.com/elanthia-online/lich-5/wiki/Front-End-Client-String-Handling-Through-Lich)
