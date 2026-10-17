@@ -455,7 +455,7 @@ best: `completely`, `hopelessly`, `extremely`, `very badly`, `badly`,
 | `clear_room` | Empty roster. |
 | `register(name, id, noun = nil)` | Manual registration. |
 | `configure(**options)` | Registry config. |
-| `stats` | `{instances:, max_size:, auto_register:}` (**no `templates`** — DR has no bestiary). |
+| `stats` | `{instances:, max_size:, auto_register:, cleanup_max_age:}` (**no `templates`** — DR has no bestiary). |
 | `clear` | Wipe instances + roster. |
 | `cleanup_old(max_age_seconds = 600)` | Age eviction (positional). |
 | `all` | Every instance. |
@@ -629,9 +629,11 @@ All in `lib/gemstone/creature.rb`, all **GS-only**:
 
 | Method | Notes |
 |--------|-------|
-| `stats` | `{instances:, templates:, max_size:, auto_register:}` — **includes `templates`** count (DR's does not). |
-| `damage_report(**options)` | Delegates to `CreatureInstance.damage_report`. ⚠️ **See §11 — the target method is not defined in this file.** |
-| `print_damage_report(**options)` | Delegates to `CreatureInstance.print_damage_report`. ⚠️ Same caveat. |
+| `stats` | `{instances:, templates:, max_size:, auto_register:, cleanup_max_age:}` — **includes `templates`** count (DR's does not). |
+
+`damage_report` / `print_damage_report` were removed (lich-5 #1717): they
+delegated to `CreatureInstance` methods that did not exist, so every call
+raised `NoMethodError`.
 
 `cleanup_old` is intentionally **positional** (`max_age_seconds = 600`) to match
 the base method and the positional call from `Combat::Tracker#cleanup_creatures`;
@@ -987,8 +989,7 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 | HP / damage / injuries | — | — | ✅ |
 | UCS tracking | — | — | ✅ |
 | Bestiary (`CreatureTemplate` + support classes) | — | — | ✅ |
-| `stats` extra keys | — | `{instances,max_size,auto_register}` | `+ templates` |
-| `damage_report`/`print_damage_report` | — | — | facade delegates (⚠️ §11) |
+| `stats` keys | — | `{instances,max_size,auto_register,cleanup_max_age}` | `+ templates` |
 | External populator | — | XML parser | XML parser **+ `Combat::Tracker`** |
 
 ---
@@ -997,12 +998,10 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 
 - **`CreatureBase` holds no data.** `;e echo Lich::Common::CreatureBase` shows a
   module, not creatures. Use the game facade's `.in_room` / `.all`.
-- **`Creature.damage_report` / `print_damage_report` are dangling delegations.**
-  The GS facade calls `CreatureInstance.damage_report(**options)` /
-  `CreatureInstance.print_damage_report(**options)`, but no such class methods
-  are defined in `lib/gemstone/creature.rb` (or anywhere in `lib/`). Calling
-  them will raise `NoMethodError` unless a `Combat::Tracker`-side reopening
-  provides them at runtime. Treat as unsupported / verify before use.
+- **`Creature.damage_report` / `print_damage_report` no longer exist.** They
+  delegated to `CreatureInstance` class methods that were never defined, so
+  they always raised `NoMethodError`; lich-5 #1717 removed them. A script that
+  still calls them gets `NoMethodError` from the facade itself.
 - **`configure` resets omitted options.** `configure(max_size: 2000)` silently
   resets `auto_register` back to `true`. Always pass every option you want to
   keep.
