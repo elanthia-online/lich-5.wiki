@@ -62,6 +62,6 @@ Setup guides for using each front end with Lich:
 ## Other resources
 
 - [lich-5 on GitHub](https://github.com/elanthia-online/lich-5): source code, [releases](https://github.com/elanthia-online/lich-5/releases) and [issues](https://github.com/elanthia-online/lich-5/issues)
-- [lich-5 API documentation](https://nisugi.github.io/lich-5-docs/): generated reference for the `Lich::*` API
+- [lich-5 API documentation](https://lich-5-docs.elanthia.online/): generated reference for the `Lich::*` API
 - [dr-scripts wiki](https://github.com/elanthia-online/dr-scripts/wiki): DragonRealms script setup and configuration
-- [GemStone IV wiki: Lich](https://gswiki.play.net/Lich:Software): GemStone-side Lich documentation and scripts
+- [GemStone IV wiki: Lich](https://gswiki.play.net/Lich:Software): GemStone-side Lich documentation and scripts, including installation guides for [Windows](https://gswiki.play.net/Lich:Software/Installation/Windows), [macOS](https://gswiki.play.net/Lich:Software/Installation/macOS), [Linux](https://gswiki.play.net/Lich:Software/Installation/Linux) and [upgrading](https://gswiki.play.net/Lich:Software/Installation/Upgrading)
