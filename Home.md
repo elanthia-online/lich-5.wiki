@@ -89,8 +89,8 @@ Findings from probing Simutronics' servers. These go stale fastest; check the da
 
 | Page | What it covers |
 |---|---|
-| [PR and Conventional Commit naming](https://github.com/elanthia-online/lich-5/wiki/PR-Conventional-Commit-Naming-Help) | How to title commits and pull requests (`feat`, `fix`, `chore`, …) and how each type affects the version. |
-| [lich-5 `docs/`](https://github.com/elanthia-online/lich-5/tree/main/docs) | Project-operations docs kept with the code: YARD style, release and dependency-recovery contracts, combat definition onboarding. |
+| [Commit and PR titles](https://github.com/elanthia-online/lich-5/blob/main/docs/contributing/commit-and-pr-titles.md) | How to title pull requests (`type(scope): description`), the allowed scopes, and how each type affects the version. *In the lich-5 repo.* |
+| [lich-5 `docs/`](https://github.com/elanthia-online/lich-5/tree/main/docs) | Project-operations docs kept with the code: commit and PR titles, YARD style, release and dependency-recovery contracts, combat definition onboarding. |
 
 ## Other resources
 

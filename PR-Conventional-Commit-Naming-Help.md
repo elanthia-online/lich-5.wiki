@@ -1,48 +1,9 @@
-Here's a breakdown of the common Conventional Commit types and their typical uses:
+# Commit and PR titles have moved
 
-## Version-bumping types:
+This page now lives in the lich-5 repository, next to the PR-title check and the release configuration it describes:
 
-**`feat:`** - New features or functionality
-- Bumps MINOR version
-- Examples: "feat(all): add user authentication", "feat(gs): support dark mode"
+**[docs/contributing/commit-and-pr-titles.md](https://github.com/elanthia-online/lich-5/blob/main/docs/contributing/commit-and-pr-titles.md)**
 
-**`fix:`** - Bug fixes
-- Bumps PATCH version
-- Examples: "fix(gs): resolve login timeout issue", "fix(dr): correct calculation error"
+In short: PR titles must be `type(scope): description`, with a required scope of `all`, `gs` or `dr`. `feat` bumps the minor version and `fix` bumps the patch version.
 
-## Non-version-bumping types:
-
-**`refactor:`** - Code restructuring without changing behavior
-- No version bump
-- Examples: "refactor(gs): extract helper functions", "refactor(gs): simplify conditional logic"
-
-**`perf:`** - Performance improvements
-- No version bump (though some argue these could be `fix:`)
-- Examples: "perf(all): optimize database queries", "perf(all): reduce memory usage"
-
-**`docs:`** - Documentation changes
-- No version bump
-- Examples: "docs(all): update API reference", "docs(all): fix typos in README"
-
-**`style:`** - Code style/formatting (not CSS)
-- No version bump
-- Examples: "style(all): fix indentation", "style(all): run prettier"
-
-**`test:`** - Adding or updating tests
-- No version bump
-- Examples: "test(all): add unit tests for auth", "test(all): improve coverage"
-
-**`build:`** - Build system or dependency changes
-- No version bump
-- Examples: "build(all): upgrade webpack to v5", "build(all): update npm dependencies"
-
-**`ci:`** - CI/CD configuration changes
-- No version bump
-- Examples: "ci(all): add GitHub Actions workflow", "ci(all): update deployment script"
-
-**`chore:`** - Maintenance tasks
-- No version bump
-- Examples: "chore(all): update .gitignore", "chore(all): bump version numbers"
-
-**Breaking changes** (any type with `!` or `BREAKING CHANGE:`) bump the MAJOR version regardless of the commit type.
-
+*(If the link above doesn't work yet, the file is being added in [lich-5 #2417](https://github.com/elanthia-online/lich-5/pull/2417).)*

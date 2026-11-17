@@ -41,4 +41,5 @@
 * [WebSocket shim findings](https://github.com/elanthia-online/lich-5/wiki/WebSocket-Shim-Probe-Findings)
 
 **Contributing**
-* [PR & commit naming](https://github.com/elanthia-online/lich-5/wiki/PR-Conventional-Commit-Naming-Help)
+* [Commit & PR titles (repo)](https://github.com/elanthia-online/lich-5/blob/main/docs/contributing/commit-and-pr-titles.md)
+* [Project docs (repo)](https://github.com/elanthia-online/lich-5/tree/main/docs)
