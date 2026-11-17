@@ -149,7 +149,7 @@ GemStone never sends `<room>`: the block is DR-only.
 | [#1722](https://github.com/elanthia-online/lich-5/pull/1722) | Strips `<a exist="…" noun="…">` tags, keeping the text (a script's own `<a href>` stays), and collapses `<pushBold/><pushBold/>…<popBold/><popBold/>` to one pair. DragonRealms only: GemStone lines are left alone | the front end lacks `game_links` / `double_bold` | declare `game_links` / `double_bold` |
 | [#1724](https://github.com/elanthia-online/lich-5/pull/1724) | In proxy mode, replaces the front end's own handshake (a line matching an optional `<c>`, an optional `/`, `FE:<name> … /XML`) with Lich's client string (Saga, or the front end's catalog string), keeping the line ending. Forwards unchanged a handshake that already names `/P:SAGA`, any line that isn't a handshake, and Mudlet's. `$frontend` still comes from the launch flags, so capability lookups answer for the real front end | Genie, Lichborne, Warlock, Wrayth, Frostbite without `--frostbite`, any proxied XML front end | kill switch: `--keep-fe-string` for one launch, or `;e Lich.keep_fe_string = true` to keep it for every launch (`;e Lich.keep_fe_string = false` undoes it) |
 | [#1725](https://github.com/elanthia-online/lich-5/pull/1725) | Works around the FLAG DESCRIPTION bug (§2.14): while the game's last answer said descriptions are off, empties the `<description>` of each block for the character's own room. The legacy rewrite then sends the legacy description-off line. A Locate view keeps its description; the `room desc` component is left alone; scripts and Lich's parser still see the description | opt-in, DR only | `;display descflag` (toggle) |
-| [#1726](https://github.com/elanthia-online/lich-5/pull/1726) | Lets each client connection declare the rewrites it handles, so a rich client and a legacy client can share one session (`docs/frontend-capability-declaration.md` on the PR) | always | the `SET_FRONTEND_CAPS` line, or `--frontend-caps=LIST` |
+| [#1726](https://github.com/elanthia-online/lich-5/pull/1726) | Lets each client connection declare the rewrites it handles, so a rich client and a legacy client can share one session ([Front-End Capability Declaration](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration) on the PR) | always | the `SET_FRONTEND_CAPS` line, or `--frontend-caps=LIST` |
 
 **The `SET_FRONTEND_CAPS` line (#1726).** The client sends it to Lich on its own connection:
 ```
@@ -739,13 +739,13 @@ rules:
   - #1700 sets the Saga client string (merged to main).
   - #1701–#1713 parse both dialects. #1707 adds `<room>` parsing (`lib/common/room_block.rb` has the legacy-layout mapping),
     #1708 rewrites `<room>` for front ends without `room_element`, #1709 handles the stow/worn feeds, and #1704 holds the per-game subtitle deltas.
-  - `docs/saga-stream-deferred.md` tracks open evidence items (E1–E12) and the parked fixes.
+  - [lich-5 #2416](https://github.com/elanthia-online/lich-5/issues/2416) tracks open evidence items (E1–E12) and the parked fixes.
   - What Lich sends front ends (all open, stacked on #1708; §1.5):
     - [#1721](https://github.com/elanthia-online/lich-5/pull/1721) legacy `<compass>` line after a rewritten room view;
     - [#1722](https://github.com/elanthia-online/lich-5/pull/1722) strips game links and collapses doubled bold (capabilities `game_links`, `double_bold`);
     - [#1724](https://github.com/elanthia-online/lich-5/pull/1724) replaces a proxied front end's client string (`--keep-fe-string` / `Lich.keep_fe_string`);
     - [#1725](https://github.com/elanthia-online/lich-5/pull/1725) opt-in FLAG DESCRIPTION filter (`;display descflag`);
-    - [#1726](https://github.com/elanthia-online/lich-5/pull/1726) per-client `SET_FRONTEND_CAPS` and `--frontend-caps=` (`docs/frontend-capability-declaration.md`).
+    - [#1726](https://github.com/elanthia-online/lich-5/pull/1726) per-client `SET_FRONTEND_CAPS` and `--frontend-caps=` ([Front-End Capability Declaration](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration)).
 - **ProfanityFE** (elanthia-online/ProfanityFE):
   - #258 rich-stream fixtures;
   - #259 `<room>` block;
