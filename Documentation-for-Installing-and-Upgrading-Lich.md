@@ -7,10 +7,10 @@
     3. [Log into the game with Lich for the first time](https://github.com/elanthia-online/lich-5/wiki/Logging-into-Dragonrealms-or-Gemstone-with-Lich-for-the-first-time)
     4. Proceed to Game-specific procedures if playing Dragonrealms.
   - Linux steps
-    - [Fedora - Detailed in the GS wiki. Applies to DR, and to GS.](https://gswiki.play.net/Lich:Software/Installation#Fedora)
-    - [Ubuntu/Debian - Detailed in the GS wiki. Applies to DR, and to GS.](https://gswiki.play.net/Lich:Software/Installation#Chromebook_&_Debian_variants)
+    - [Fedora - Detailed in the GS wiki. Applies to DR, and to GS.](https://gswiki.play.net/Lich:Software/Installation/Linux#Fedora)
+    - [Ubuntu/Debian - Detailed in the GS wiki. Applies to DR, and to GS.](https://gswiki.play.net/Lich:Software/Installation/Linux#Debian,_Ubuntu_and_Chromebook)
   - Mac steps
-    - [Detailed in the GS Wiki. Applies to DR, and GS. Uses Avalon as a Front End](https://gswiki.play.net/Lich:Software/Mac_Installation)
+    - [Detailed in the GS Wiki. Applies to DR, and GS. Uses Avalon as a Front End](https://gswiki.play.net/Lich:Software/Installation/macOS)
 
 ## 2. If you are upgrading Lich/Ruby from a previous version. Start here instead.
   - Universal step - If this works, skip to Front-End Procedures
@@ -21,6 +21,7 @@
     3. [Download the latest Ruby4Lich5 release for Windows](https://github.com/elanthia-online/lich-5/wiki/Downloading-the-latest-Lich-release-for-Windows)
     4. [Install Ruby4Lich5 on Windows](https://github.com/elanthia-online/lich-5/wiki/A-visual-guide-to-installing-Lich-on-Windows)    
         - Be sure to select the same location as your lich5 folder was from step 1 above so it gets upgraded correctly.
+        - If the new install ended up somewhere else, [reconcile your settings between the old and new installs](https://github.com/elanthia-online/lich-5/wiki/Reconcile-settings-between-new-and-old-Lich-installations).
     5. Proceed to Front-End Procedures if relevant, else, you're done!
 
 ## 3. Game-specific procedures

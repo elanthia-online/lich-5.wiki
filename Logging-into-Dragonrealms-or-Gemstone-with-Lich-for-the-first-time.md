@@ -16,6 +16,7 @@ The Lich Launcher will then connect to Simutronics, and give you back a list of 
 
 At this point, Wrayth should launch, and you will be logged into your game of choice with Lich enabled.
 
-[If you play DR](https://github.com/rpherbig/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
+Next steps:
 
-[If you play GS]
+- [If you play DR](https://github.com/elanthia-online/dr-scripts/wiki/Configuring-DR%E2%80%90Scripts-with-a-new-Lich-installation)
+- [If you play GS](https://gswiki.play.net/Lich:Software)
