@@ -3,6 +3,9 @@
 *Written 2026-10-16, and updated later that day with Lichborne and the open lich-5 PRs that change what Lich sends front ends
 (§1.5). Read it alongside your own captures; the server can change without notice.*
 
+> [!IMPORTANT]
+> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). ProfanityFE #267 is merged to its `master` branch but has not been in a tagged ProfanityFE release yet. Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
+
 This guide is for developers of Genie, Frostbite, ProfanityFE, Lichborne, Warlock, Mudlet packages and similar clients who know the
 legacy Wrayth/StormFront XML. It describes what DragonRealms (DR) sends when the client identifies as **Saga**, which this guide
 calls the **rich** stream, how it differs from the **legacy** stream, and how to handle it. GemStone (GS) has sent a closely
@@ -136,7 +139,7 @@ GemStone never sends `<room>`: the block is DR-only.
 
 ### 1.5 What Lich does for front ends: open PRs (not yet released)
 
-As of 2026-10-16 none of these is merged or released. They are stacked: #1724 and #1726 each contain #1708's stack plus
+**Since released in v5.23.0** (see the note at the top). As of 2026-10-16 none of these was merged or released. They are stacked: #1724 and #1726 each contain #1708's stack plus
 #1721 and #1722. All facts here are **Code**, read on the PR branches.
 
 | PR | What it does for a front end | When it applies | Control |

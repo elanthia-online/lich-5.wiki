@@ -2,9 +2,12 @@
 
 *Design written 2026-10-16 and updated the same day to the state of the open pull requests that implement it.*
 
-> **Status: nothing on this page is released.** Every lich-5 change below is an **open PR, not released**, and so is the
-> ProfanityFE change. Lich `main` since #1700 already *sends* the rich stream to several front ends, but it does not yet
-> adapt it for them (§2.1). Line numbers are from the branches read on 2026-10-16 and will drift.
+> [!IMPORTANT]
+> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). ProfanityFE #267 is merged to its `master` branch but has not been in a tagged ProfanityFE release yet. Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
+
+> **Original status (2026-10-16):** every lich-5 change below was an open PR, and so was the ProfanityFE change. Lich `main` since #1700
+> already *sent* the rich stream to several front ends, but did not yet adapt it for them (§2.1). Line numbers are from the branches read on
+> 2026-10-16 and will drift.
 
 **Related pages**
 - [DragonRealms Rich XML Stream — Front-End Developer & LLM Reference](https://github.com/elanthia-online/lich-5/wiki/DragonRealms-Rich-XML-Stream-Developer-Reference): every rich-vs-legacy difference, with examples and counts.
@@ -255,7 +258,7 @@ rich-stream build both resolve to `profanity`.
 
 Applied per capability set, in this order:
 
-| # | Transform | Runs when | PR (all **open, not released**) | Evidence it yields legacy |
+| # | Transform | Runs when | PR (all merged; released in v5.23.0) | Evidence it yields legacy |
 |---|---|---|---|---|
 | T5 | **Description off**: while the game's last reply said descriptions are off, empty `<description>` in blocks for the character's **own** room | user opt-in `;display descflag` (setting `Lich.follow_description_flag`, off by default), DR only | #1725 | legacy fixture `dr_legacy_hunt.xml:1603-1716`; all 48,933 rich blocks sent with the flag off carry a description [log] |
 | T1 | **`<room>` → legacy lines** (`RoomBlock.legacy_shape`; markup inside each part is kept) | set lacks `room_element` | #1708 | replay of a rich capture with 34 rooms through `lich.rbw --pipe` gives the legacy layout for Wrayth, Genie, Profanity and Frostbite [exec] |
@@ -310,13 +313,13 @@ capability set, and nothing for Saga. Cheap `include?` checks skip most lines. T
 
 | Plan step | Scope | PR | State |
 |---|---|---|---|
-| 1 | `<room>` → legacy layout for front ends without `room_element` | [lich-5 #1708](https://github.com/elanthia-online/lich-5/pull/1708) | open PR, not released |
-| 2 | T2 compass synthesis inside the legacy rewrite | [lich-5 #1721](https://github.com/elanthia-online/lich-5/pull/1721) | open PR, not released |
-| 3 | T3 + T4 behind `game_links` / `double_bold` | [lich-5 #1722](https://github.com/elanthia-online/lich-5/pull/1722) | open PR, not released |
-| 4 + 5 | Per-client capability sets, `SET_FRONTEND_CAPS`, `--frontend-caps` | [lich-5 #1726](https://github.com/elanthia-online/lich-5/pull/1726) | open PR, not released |
-| 6 | T5 description-off filter, `;display descflag` | [lich-5 #1725](https://github.com/elanthia-online/lich-5/pull/1725) | open PR, not released |
-| 7 | ProfanityFE declares `room_element game_links double_bold` with `--rich-stream` | [ProfanityFE #267](https://github.com/elanthia-online/ProfanityFE/pull/267) | open PR, not released |
-| 8 | Proxy client-string rewrite, kill switch `--keep-fe-string` / `Lich.keep_fe_string` | [lich-5 #1724](https://github.com/elanthia-online/lich-5/pull/1724) | open PR, not released |
+| 1 | `<room>` → legacy layout for front ends without `room_element` | [lich-5 #1708](https://github.com/elanthia-online/lich-5/pull/1708) | merged, released in v5.23.0 |
+| 2 | T2 compass synthesis inside the legacy rewrite | [lich-5 #1721](https://github.com/elanthia-online/lich-5/pull/1721) | merged, released in v5.23.0 |
+| 3 | T3 + T4 behind `game_links` / `double_bold` | [lich-5 #1722](https://github.com/elanthia-online/lich-5/pull/1722) | merged, released in v5.23.0 |
+| 4 + 5 | Per-client capability sets, `SET_FRONTEND_CAPS`, `--frontend-caps` | [lich-5 #1726](https://github.com/elanthia-online/lich-5/pull/1726) | merged, released in v5.23.0 |
+| 6 | T5 description-off filter, `;display descflag` | [lich-5 #1725](https://github.com/elanthia-online/lich-5/pull/1725) | merged, released in v5.23.0 |
+| 7 | ProfanityFE declares `room_element game_links double_bold` with `--rich-stream` | [ProfanityFE #267](https://github.com/elanthia-online/ProfanityFE/pull/267) | merged to `master`, no tagged release yet |
+| 8 | Proxy client-string rewrite, kill switch `--keep-fe-string` / `Lich.keep_fe_string` | [lich-5 #1724](https://github.com/elanthia-online/lich-5/pull/1724) | merged, released in v5.23.0 |
 
 **Stacking and merge order:**
 - #1708 sits on the rich-stream parser stack (#1701 to #1707). #1721 is on #1708, #1722 on #1721, and #1724, #1725 and #1726

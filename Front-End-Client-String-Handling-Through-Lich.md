@@ -2,8 +2,11 @@
 
 *Written 2026-10-16 from three studies of individual front ends, updated to the open lich-5 PRs of the same day.*
 
-> **Status:** lich-5 `main` behaviour is described as it is. Everything marked #1708, #1721, #1722, #1724, #1725 or #1726 is an
-> **open PR, not released**. Line numbers are from the code examined on 2026-10-16 and will drift.
+> [!IMPORTANT]
+> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). ProfanityFE #267 is merged to its `master` branch but has not been in a tagged ProfanityFE release yet. Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
+
+> **Original status (2026-10-16):** lich-5 `main` behaviour was described as it was. Everything marked #1708, #1721, #1722, #1724, #1725 or #1726 was an
+> open PR at the time. Line numbers are from the code examined on 2026-10-16 and will drift.
 
 **Related pages**
 - [Rich Stream — Front-End Adaptation Design (Lich)](https://github.com/elanthia-online/lich-5/wiki/Rich-Stream-Front-End-Adaptation-Design): how Lich rewrites the rich stream for front ends that cannot take it, and the per-client capability model.

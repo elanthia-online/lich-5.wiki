@@ -48,6 +48,8 @@
    - [6.5 `Combat::Tracker` — the GS combat analytics layer](#65-combattracker--the-gs-combat-analytics-layer)
    - [6.6 Replacing `GameObj` (GS migration)](#66-replacing-gameobj-gs-migration)
    - [6.7 Worked GemStone example](#67-worked-gemstone-example)
+   - [6.8 Exact health from `<crtrStatus>`](#68-exact-health-from-crtrstatus)
+   - [6.9 Combat observation provenance](#69-combat-observation-provenance)
 7. [XML parser integration (the feed plumbing)](#7-xml-parser-integration-the-feed-plumbing)
 8. [The debug system (`$creature_debug`)](#8-the-debug-system-creature_debug)
 9. [Registry lifecycle & capacity](#9-registry-lifecycle--capacity)
@@ -518,7 +520,7 @@ damage/injuries**, **UCS (Unarmed Combat System)** tracking, and the
 
 `class Lich::Gemstone::CreatureInstance; include Lich::Common::CreatureBase`.
 
-Accessors: `id, noun, name, status, injuries, health, damage_taken, created_at,
+Accessors: `id, noun, name, status, injuries, health, max_health, damage_taken, created_at,
 fatal_crit, status_timestamps, ucs_smote, ucs_updated` (`attr_accessor`), plus
 `ucs_position`, `ucs_tierup` (`attr_writer`, with custom readers that apply TTL).
 
@@ -556,11 +558,11 @@ HP / injuries / damage:
 | `injured_locations(threshold = 1)` | |
 | `add_damage(amount)` / `reset_damage` | |
 | `mark_fatal_crit!` / `fatal_crit?` | |
-| `max_hp` | Template HP → else `Combat::Tracker.fallback_hp` (guarded) → else `400`. |
-| `current_hp` | `[max_hp - damage_taken, 0].max`. |
-| `hp_percent` | 0–100, rounded to 0.1. |
+| `max_hp` | Exact server `maxhealth` when usable (§6.8) → else template HP → else `Combat::Tracker.fallback_hp` (guarded) → else `400`. |
+| `current_hp` | Exact server `health` when usable (§6.8), else `max_hp - damage_taken`. Can be negative (overkill). |
+| `hp_percent` | Rounded to 0.1. Can be negative (overkill). |
 | `low_hp?(threshold = 25)` | |
-| `dead?` | `current_hp == 0` (HP-based, distinct from the crtrStatus `:dead` flag). |
+| `dead?` | `current_hp <= 0` (HP-based, distinct from the crtrStatus `:dead` flag). |
 | `essential_data` | Hash snapshot of id/noun/name/status/injuries/health/damage/HP/template/UCS. |
 
 Predicates that combine base + GS state:
@@ -826,6 +828,223 @@ Creature.in_room(:dead).each do |corpse|
 end
 respond "Room clear."
 ```
+
+### 6.8 Exact health from `<crtrStatus>`
+
+*Moved here from lich-5 `docs/gemstone/creature-api.md`. The rows for `max_hp`, `current_hp`, `hp_percent` and `dead?` in §6.1 summarize it.*
+
+GemStone began supplying exact `health` and `maxhealth` attributes in
+`<crtrStatus>` snapshots in September 2026. Lich feeds usable values into the
+existing creature HP API so scripts do not need a second, parallel set of
+methods:
+
+- `creature.health` is the exact current value from the latest snapshot. It is
+  an `Integer`, including zero and negative overkill values, or `nil` when the
+  latest snapshot did not provide a valid value.
+- `creature.max_health` is the exact maximum from the latest snapshot. It is an
+  `Integer`, including zero, or `nil` when unavailable.
+- `creature.current_hp`, `creature.max_hp`, and `creature.hp_percent` prefer the
+  snapshot values when both are valid integers and `max_health` is positive.
+  `current_hp` and `hp_percent` preserve negative overkill values rather than
+  clamping them to zero.
+
+#### Captured feed examples
+
+These tags are reproduced from raw GemStone server captures. A living
+silver-eyed sleek onyx panther reported:
+
+```xml
+<crtrStatus exist="357970513" health="260" maxhealth="260" challenging="1"/>
+```
+
+A dead scaly burgee preserved damage beyond zero:
+
+```xml
+<crtrStatus exist="360586159" health="-16" maxhealth="340" hostile="1" dead="1" prone="1"/>
+```
+
+A noncombat black-necked hooded toucan legitimately reported zero for both
+values:
+
+```xml
+<crtrStatus exist="356889321" health="0" maxhealth="0" inferior="1"/>
+```
+
+For the burgee, both `health` and `current_hp` return `-16`, and `hp_percent`
+returns approximately `-4.7`. `dead?` treats zero or negative HP as dead. For
+the toucan, `health` and `max_health` both retain the exact zero values, but the
+positive-maximum gate keeps the existing inferred HP pathway active. A `0/0`
+entity is therefore not considered dead or removed from target selection solely
+because of those values.
+
+#### Snapshot and parsing behavior
+
+`crtrStatus` is treated as a complete snapshot. Each received tag replaces both
+exact health values. An absent or malformed attribute clears its corresponding
+value to `nil` rather than retaining data that is no longer the latest exact
+server value. Parsing accepts only complete signed or unsigned decimal integers;
+values such as `75hp`, `120.0`, `1_20`, or a whitespace-padded number become
+`nil` without raising an exception.
+
+If no new `crtrStatus` tag arrives at all, Lich has no event from which to infer
+that a prior value should be cleared. The fields therefore represent the latest
+received snapshot, not a time-based guarantee of freshness.
+
+#### Fallback behavior
+
+When either exact value is unavailable or `max_health` is zero, `max_hp`,
+`current_hp`, and `hp_percent` fall back to the established template/default and
+observed-damage model. The damage tracker continues accumulating combat-message
+damage while server health is authoritative; it is not stopped, reset, or
+rewritten by snapshots. Inferred overkill is also preserved: if observed damage
+exceeds the inferred maximum, `current_hp` and `hp_percent` become negative and
+`dead?` remains true because it checks for zero or less.
+
+This means a transition to fallback can produce a different number from the
+last exact server reading. That is intentional: retaining the last reading
+would present stale data as current, while recalibrating `damage_taken` from a
+snapshot could double-count a hit because status and combat messages arrive as
+separate feed events. If valid attributes return later, the existing HP methods
+immediately prefer them again.
+
+#### Observed feed behavior
+
+The snapshot policy was checked against 186 raw server captures totaling about
+11 GB and containing 2,352,662 `crtrStatus` tags. Of those, 52,154 supplied
+health data. The observations were:
+
+- `health` and `maxhealth` were always supplied together; there were no partial
+  health pairs.
+- Every supplied value was a valid signed or unsigned decimal integer.
+- There were 49,040 consecutive health-bearing updates for the same creature.
+- There were 83 absent-to-present transitions during the feature rollout.
+- There were no present-to-absent transitions for the same creature.
+
+This supports treating the pair as part of the complete snapshot once enabled.
+Clearing on a future omission also gives a safe failure mode if GemStone rolls
+back or disables the attributes: scripts use the continuously maintained
+inferred pathway instead of a stale value.
+
+### 6.9 Combat observation provenance
+
+*Moved here from lich-5 `docs/gemstone/combat/observation-provenance.md`. This is the contract for supervised controllers and Recorder consumers that need to know which connection, room and moment a combat event came from.*
+
+This additive native contract supports bounded supervised controllers and
+Recorder consumers without another combat parser, listener, or persisted
+configuration change. It describes source-backed offline tests, not live
+gameplay certification.
+
+#### Source and batch
+
+`Combat::Tracker.observation_context` returns a frozen binding-only hash, or nil:
+
+```ruby
+{ connection_id: Integer, game: String, character: String, room_epoch: Integer }
+```
+
+The connection ID is the public `Game.thread.object_id` of the live parser
+thread. Game/character are copied frozen strings; room epoch is
+`XMLData.room_count`, not a map room number. Reading this method does not
+initialize, enable, configure, or save the tracker. Current context is only for
+comparison; it must never be attached to a delayed event by a consumer.
+
+The native downstream hook attaches `event[:source]`:
+
+```ruby
+{ connection_id: Integer, game: String, character: String, room_epoch: Integer,
+  sequence: Integer, received_at: Float }
+```
+
+The hash and strings are frozen. Sequence is a positive increasing ingress
+counter; it can have gaps. `received_at` is the monotonic timestamp captured
+immediately after the socket read, before socket-read hooks and the parser queue.
+It is not wall-clock time, server time, command acknowledgment, or proof that
+an attack was caused by a particular command.
+
+`Game.current_ingress_time` exposes that timestamp only on the exact
+`Game.thread` during its current queue-item dispatch, and clears it in ensure.
+Legacy direct dispatches, other threads, and absent/invalid timestamps return
+nil. The tracker never substitutes the later hook or combat-worker clock.
+
+`Game.process_server_string` parses XML before running downstream hooks. The
+tracker therefore requires main-stream state and rejects room/stream protocol
+transitions and partial tags. Object links, bold wrappers, and prompt tags are
+allowed. A prompt-delimited chunk retains its **first** fragment's source;
+different bindings, unknown source, or buffer truncation invalidate the whole
+chunk. This is deliberately conservative: unrelated preceding text can make
+the chunk too old for a consumer's action window.
+
+A standalone, complete `room objs` or `room players` component is omitted
+from the combat buffer intentionally. The processor already skips component
+lines because roster links can look like combat targets. XML parsing and
+other downstream hooks still receive the original fragment; this exclusion
+does not suppress roster updates. Keeping it out of the buffer also prevents
+roster-only links from satisfying the creature gate or displacing combat text
+at the buffer limit. It contributes neither an event nor a source timestamp.
+Only the strictly recognized standalone refresh is exempt: mixed combat and
+component fragments, nested components, split tags, and transition markup
+still invalidate provenance. The next retained fragment must match the
+buffer's original connection, character and room binding.
+
+The async worker copies and forwards source; it never rereads current room.
+A held cast preserves its initiating source when a same-binding later chunk
+supersedes it with a spell result. Missing or changed later binding invalidates
+that source instead of assigning a new room/time.
+Pre-flares held for the next chunk likewise retain their original source;
+an attack that claims them takes the oldest contributing receipt, or nil
+when any contributing binding is absent or different. An unclaimed held
+flare emitted on its own never acquires the newer chunk's timestamp.
+
+`Processor.process` adds a frozen `event[:observation_batch]` before callbacks:
+
+```ruby
+{ id: Integer, index: Integer, size: Integer }
+```
+
+ID is positive and increases per nonempty processing invocation; index is
+zero-based, size is the complete parsed event count. Existing `_uid`,
+`root_uid`, and `parent_uid` retain their in-batch meaning. Consumers must
+collect every index before treating the batch as complete; a root callback
+can precede a contradictory child. Missing callbacks, interrupted emission,
+or truncated consumer queues mean incomplete evidence, not success/failure.
+Batch completion proves only this parser emission set, not absence of later
+game output or unsupported effects. Batch IDs are process-local, not durable.
+
+`Tracker.process`, `AsyncProcessor.process_async`, `Processor.process`, and
+`Processor.parse_events` accept optional `source: nil`. Existing positional
+calls remain valid and produce unavailable source. Direct `parse_events`
+does not supply an emission batch. Explicit supplied metadata is a trusted
+local replay/integration seam, not authenticated input or new authority.
+Direct callers of `Processor.process` must serialize complete invocations;
+production already does this through the ordered `AsyncProcessor` worker.
+
+#### Transient demand and consumer obligations
+
+Existing attack parsing/emission gates use
+`settings[:emit_attacks] || Events.any_for?('combat.attack')`. Demand is snapshotted
+once per complete `Processor.process` invocation, so a subscriber cannot join or
+leave halfway through a batch. Subscribing requests complete native attack
+outcomes beginning with the next processing invocation; unsubscribing restores
+the previous setting-driven behavior after the current invocation. This does
+**not** turn a
+disabled tracker on or write settings. Consumers must require the
+tracker to be enabled explicitly and unsubscribe on completion.
+
+Callbacks must remain bounded and command-free: copy relevant data into a
+consumer queue, then classify on its owner thread. Require exact run/context,
+target ID, initiation ownership, freshness, complete batch and supported
+outcome evidence. Unknown, inbound, foreign, targetless, ambiguous, stale, or
+incomplete observations do not establish an own-action failure. Creature HP
+changes alone cannot establish which actor caused damage.
+
+#### Offline proof
+
+`spec/lib/games_spec.rb` tests original queue time, exact-thread visibility,
+legacy nil, and normal/exception cleanup. Combat specs cover production-hook
+main-stream capture, protocol/mixed-room/overflow rejection, delayed async
+copying, held/superseding provenance, batch completeness metadata, and actual
+subscriber removal. Tracker fixtures suppress only automatic initialization;
+they do not load saved character settings or send game commands.
 
 ---
 
