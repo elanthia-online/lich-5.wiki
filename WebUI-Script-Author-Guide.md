@@ -480,7 +480,7 @@ The first Save or Cancel outcome wins. A closed window cancels via its callback.
 
 - **Custom drawing**. Replace Cairo and `DrawingArea` with the supported `composite` layers, a registered image, or ordinary components.
 - **Images**. Pass a registered image URL instead of a filesystem path to `image(src:)`.
-- **Clipboard, file choosers, system tray**: not in the contract. Under the shim, `Gtk::Clipboard.get` returns a stand-in: copied text is dropped and logged once, and reads return nil. Tell the user some other way that nothing was copied. There is no `Gtk::Clipboard.get_default`.
+- **Clipboard, file choosers, system tray**: not in the contract. Under the shim, `Gtk::Clipboard.get` and `Gtk::Clipboard.get_default` return a stand-in. Copying with `set_text` or `text=` raises `UnsupportedOperation`, so a script that rescues it can tell the user nothing was copied; reads return nil.
 - **CSS theming**: use `tone`, `emphasis`, colour overrides and `theme: :dark`. There is no stylesheet hook.
 - **Shared UI**. Give a page one owner and have that script coordinate any shared model.
 
