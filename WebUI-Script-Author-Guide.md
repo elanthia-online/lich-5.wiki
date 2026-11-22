@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Not released yet.** WebUI is still on a pull-request branch. It is published here early so script authors can start preparing GTK conversions. Names and behavior can still change before release. Check `Lich::API.webui_contract_version` in your Lich against the version below, and expect this page to be updated as the branch moves.
 
-This guide describes the script-author API on Lich 5 branch `webui/p24-retire-gtk-launcher-views` at commit `af1436d1d1346574178e519669748ec3e0e44ac3` (WebUI contract `2.52.0`). This is branch behavior ahead of release. In a running Lich, call `Lich::API.webui_contract_version` to identify the loaded contract.
+This guide describes the script-author API on Lich 5 branch `webui/p27-beta-hardening` at commit `7fa82d89ac5baf43ea35c47c4dfd95534b5281f6` (WebUI contract `2.52.0`). This is branch behavior ahead of release. In a running Lich, call `Lich::API.webui_contract_version` to identify the loaded contract.
 
 Contents
 
@@ -91,6 +91,8 @@ The catalog covers all 30 contract types. Inspect the running contract from Lich
 | `number_input` | number with `min`/`max`/`step` | `change` |
 | `slider` | number with `min`/`max`/`step` | `change` |
 | `select` | string from `options`, optionally `editable` | `change` |
+
+A `number_input` clamps a typed value that is out of range the way a GTK spin button does: on blur and at submit, it is brought back inside `min`/`max`. A value above the maximum becomes the highest legal step at or below it, rounded to the step's precision. A render that arrives while the user is still typing leaves the value alone. The server still refuses out-of-range values, so validate values your script sets itself.
 
 `select` and `radio` take `options: [{ value: 'fast', label: 'Fast' }]`. Text inputs use `value:`. A checkbox, toggle or radio option uses `checked:` and emits `payload[:value]`. The schema gives the initial values required by each component.
 
@@ -318,10 +320,15 @@ Schedule a bounded integer interval in milliseconds. Return a falsey value for o
 
 Check the behavior you depend on under the shim. The branch includes pinned excerpts for specific scripts and operations, with some fixtures based on corrected candidates. Use `spec/fixtures/webui/` and the corresponding acceptance specs to identify coverage. Test opening, editing, saving, closing and reopening the actual script on the target host before depending on it. The shim supplies a bounded set of widgets, signals, local Builder XML, stores and dialogs in `lib/common/script_scope/gtk/`.
 
-- Inside script scope, `require 'gtk2'` and `require 'gtk3'` resolve to the script-local shim. Recognized attempts to load the native GTK stack or its dependencies through Ruby's loaders are refused with `UnsupportedOperation`. With `--no-gui`, `HAVE_GTK` is false and the compatibility requires raise `LoadError`.
-- `Gtk.main` and `Gtk.main_quit` report a main-loop omission and return immediately. Keep the script alive through its normal work or a wait released when the window closes.
+- Inside script scope, `require 'gtk2'`, `require 'gtk3'` and `require 'pango'` resolve to the script-local shim. Recognized attempts to load the native GTK stack or its dependencies through Ruby's loaders are refused with `UnsupportedOperation`. With `--no-gui`, `HAVE_GTK` is false and the compatibility requires raise `LoadError`.
+- While the shim is presenting, a script's `Gem.loaded_specs['gtk3']` reports a `gtk3` entry, so the usual "is GTK installed?" check passes. The entry exists only in the script's view: everything else is the real RubyGems, and code outside scripts sees the real `Gem.loaded_specs` unchanged.
+- `Gtk.main` and `Gtk.main_quit` report a main-loop omission and return immediately. `Gtk.main_level` returns 1, so the common `Gtk.main if Gtk.main_level.zero?` guard skips the call.
+- `GLib::MainLoop.new.run` blocks the calling thread until that loop's `quit` is called or the script's session ends. Call `run` from the script's own thread: it is refused inside a callback, where it would hold the dispatcher the loop depends on. Only the owning script can call `quit`, and `quit` on a loop that is not running does nothing, as in GTK.
+- A script that ends its body with shim UI work still queued and not yet started keeps running. The common legacy pattern is to queue the window with `Gtk.queue` and then let the body end. The script waits until that work has run and every window it shows is closed, and it stays in `;list` until then, so starting it again gets the usual "already running" message. `;kill` ends it at once. A body that ends with nothing pending, a body that fails, and a script that registered exit handlers (`before_dying`/`Script.at_exit`) all stop at body end as before. Queued work that never starts stops the wait after 30 seconds.
 - Make GTK calls in the owning script/session. `Gtk.queue { ... }` submits to that owner's dispatcher from an attributed context. A detached thread with no owner or compatibility session cannot use it to acquire ownership.
-- Unsupported widgets, properties and signals can raise attributed errors. Some presentation features, including custom Cairo drawing, instead report a degradation. Builder loads validate the supported XML subset before publication, and a failed load leaves prior successful objects intact. An unhandled `BuilderError` on the shim queue can stop the owner.
+- Unsupported widgets, properties and signals can raise attributed errors. Calls that have a GTK meaning the browser can't honor are accepted and logged once to the Lich debug log instead. Examples are pointer and `size-allocate` signals (kept but never delivered), `can_focus=`/`can_default=`, and `SizeGroup` membership across windows. Some presentation features, including custom Cairo drawing, also report a degradation instead of raising. Builder loads validate the supported XML subset before publication, and a failed load leaves prior successful objects intact. An unhandled `BuilderError` on the shim queue can stop the owner.
+- `map` and `realize` follow a widget's effective visibility: a widget is mapped when it and its ancestors are shown in a presented window. A widget that was never shown (for example after `window.show` without `show_all`) still displays when its window opens, but it is not mapped, and its `map` and `realize` handlers first run when it is shown.
+- A top-level `include` of a module the script defined itself works as in Ruby for the cases scripts use: include order, helpers and constants from the module, and methods added later. The script's own constant wins over a top-level constant of the same name. Full Ruby module semantics are not in scope.
 
 For new scripts, use native pages. For existing scripts, preserve game behavior and settings while converting the GUI. The shim covers established usage within its mapped subset.
 
@@ -473,7 +480,7 @@ The first Save or Cancel outcome wins. A closed window cancels via its callback.
 
 - **Custom drawing**. Replace Cairo and `DrawingArea` with the supported `composite` layers, a registered image, or ordinary components.
 - **Images**. Pass a registered image URL instead of a filesystem path to `image(src:)`.
-- **Clipboard, file choosers, system tray**: not in the contract.
+- **Clipboard, file choosers, system tray**: not in the contract. Under the shim, `Gtk::Clipboard.get` returns a stand-in: copied text is dropped and logged once, and reads return nil. Tell the user some other way that nothing was copied. There is no `Gtk::Clipboard.get_default`.
 - **CSS theming**: use `tone`, `emphasis`, colour overrides and `theme: :dark`. There is no stylesheet hook.
 - **Shared UI**. Give a page one owner and have that script coordinate any shared model.
 
@@ -486,15 +493,16 @@ The first Save or Cancel outcome wins. A closed window cancels via its callback.
 - **`UnknownEventError`.** The `on:` hash names an event the component does not emit. Use `activate` for button clicks. Look up input events for the specific type.
 - **`AmbiguousViewerError`.** Read the originating viewer in the event callback or supply an attached viewer ID for `get` or `set` outside it. A stable input's existing draft can survive refresh.
 - **`Dispatcher::ReentryError`.** Move a future or form wait to the script thread. Modal completion can also use `then` with a short continuation.
-- **`UnsupportedOperation` from a shim script.** The script uses GTK outside the mapped subset, or requires the native stack. The message names the method; convert that part natively.
-- **Window closes immediately.** The script ended. Scripts used to be kept alive by `Gtk.main`; add an explicit wait.
+- **`UnsupportedOperation` from a shim script.** The script uses GTK outside the mapped subset, or requires the native stack. The message names the method; convert that part natively. Calls the shim accepts but can't honor don't raise. Each one is logged once to the Lich debug log, so check there when a GTK call seems to do nothing.
+- **Window closes immediately.** The script ended, and its owner's windows closed with it. Scripts used to be kept alive by `Gtk.main`; add an explicit wait released when the window closes, as in the examples above. A shim script that ends right after queueing its window waits for that window on its own (see Step 0). That doesn't apply to a script with exit handlers, or one whose window was already showing when the body ended.
+- **"Display update failed" in the window.** The page couldn't render an update. The Lich debug log gets one `WebUI client render failure` line per page per minute, naming the page, its generation, the error class and the renderer script positions. The error's own text stays in the browser console. Include that line when you report the problem.
 - **The wrong host opened.** Set `LICH_WEBUI_BROWSER` to the browser application or executable path for script windows. Check the saved Browser path separately for the launcher.
 - **Stale windows after a crash.** A forced kill can leave a browser app window and a `%TEMP%\lich-webui-browser-*` profile behind. Close the window; the directory can be deleted.
 - **A WebUI payload refusal repeats.** Record the contract version, page, component and action that triggered it. Include the relevant diagnostic, with launch URLs and sensitive values omitted.
 
 ### Where to look in the source
 
-These paths are on the [WebUI branch](https://github.com/elanthia-online/lich-5/tree/webui/p24-retire-gtk-launcher-views/), not yet on `main`.
+These paths also exist on `main`, where the WebUI code is dormant until activation. The behavior this page describes is on the [WebUI branch](https://github.com/elanthia-online/lich-5/tree/7fa82d89ac5baf43ea35c47c4dfd95534b5281f6/), so read the files there.
 
 - `lib/api/webui.rb`: the public author API (`webui_page`, `webui_adapter`, `webui_start`, `webui_open`, `webui_refresh`, `webui_modal`, `webui_schema`, `webui_terminate_owner`).
 - `lib/webui.rb`: module-level helpers including `close`, `callback_queue`, `callback_scheduler`, `before_owner_terminate`.
@@ -502,7 +510,7 @@ These paths are on the [WebUI branch](https://github.com/elanthia-online/lich-5/
 - `lib/webui/tree_builder.rb`: the render DSL (`component`, `collection`, `submit`, facilities).
 - `lib/webui/settings_form.rb`, `lib/webui/list_settings_form.rb`: the ready-made forms.
 - `lib/common/script_scope/gtk/`: the shim, one file per GTK family.
-- [Section 7](#7-hosting-compatibility-policy-and-lifecycle-details) of this page (formerly the branch's `docs/webui-integration.md`) and [`docs/engine/gtk-hardening.md`](https://github.com/elanthia-online/lich-5/blob/main/docs/engine/gtk-hardening.md): hosting, compatibility policy and lifecycle.
+- [Section 7](#7-hosting-compatibility-policy-and-lifecycle-details) of this page (formerly the branch's `docs/webui-integration.md`) and [`docs/engine/gtk-hardening.md`](https://github.com/elanthia-online/lich-5/blob/7fa82d89ac5baf43ea35c47c4dfd95534b5281f6/docs/engine/gtk-hardening.md): hosting, compatibility policy and lifecycle.
 - `bench/native_webui_smoke.rb`: an interactive macOS/Windows check with a native page and a shim window.
 
 ---
@@ -538,7 +546,8 @@ The Builder mapping translates a supported subset of GTK 3 XML into the same scr
 
 - Loads are transactional: declarations, properties, references and component relationships are checked before any window is published. A failure destroys the candidate widgets and leaves earlier successfully loaded objects intact.
 - IDs must be unique, and references must resolve within the current document. Cross-document references into an earlier graph are unsupported.
-- Looking up an undeclared object raises `Gtk::BuilderError`; for optional lookups, inspect `objects` explicitly.
+- Looking up an object the XML never declared (`builder['extra']` or `get_object`) returns `nil`, as GTK does, so an optional lookup such as `builder['extra'] || fallback` works. Each undeclared ID is logged once and no widget is invented. A caller that requires the object must check the result itself. In a running Lich, Lich's `NilClass` extension makes a later call on that `nil` silently do nothing instead of raising `NoMethodError`.
+- `Gtk::BuilderError` is raised when a load fails: unsupported or malformed XML, a file that can't be read, a duplicate ID or a reference that doesn't resolve. `connect_signals` also raises it after a successful load when a declared handler is missing or isn't a `Method` or `Proc`.
 - An unhandled Builder error escaping `Gtk.queue` closes that owner's UI and requests script termination, so a partly initialized setup can't continue. A rescued direct error does not discard prior objects.
 
 ### Hosting and presentation by platform
@@ -552,7 +561,13 @@ The Builder mapping translates a supported subset of GTK 3 XML into the same scr
 - Native presentation (topmost, opacity and so on) must be requested through the component contract; CSS cannot make an OS-level topmost window.
 - Explicit caller geometry takes precedence over saved geometry and defaults. Pages with `configure` handlers, including shim windows, own their geometry policy.
 - A Chrome/Edge window reports only its current screen, as source `browser` with `primary` false. A `target: :primary` request against such a viewer falls back to its active screen and reports `fallback: true`.
-- The shared loopback host authenticates page and WebSocket access. Launch URLs are short-lived credentials: do not persist or log them. Registered file access is scoped to the owning page or session. The loopback UI is not a public server or a sandbox for untrusted script code.
+- `lich5-update --beta` first checks that this computer can open the beta's windows. It needs one of these:
+  - a valid `LICH_WEBUI_BROWSER`;
+  - a browser that discovery finds;
+  - on macOS, the Swift compiler from the Xcode Command Line Tools (`xcode-select --install`), so the helper can be built.
+
+  If none of them is available, it refuses the install and changes nothing. A session started with `--no-gui` is warned instead, because the beta replaces the installation that windowed sessions on that computer start from. To install anyway, set `LICH_WEBUI_BROWSER` to the full path of Chrome, Edge, Brave or Arc and restart Lich.
+- The shared loopback host authenticates page and WebSocket access. Launch URLs are short-lived credentials: do not persist or log them. Echoing a shim widget prints its class, properties and children, and the WebUI service, server, adapter and compatibility session print only an opaque summary. Even so, do not log, `pp` or `YAML.dump` WebUI objects in shipped scripts: a full dump can still reach viewer state. Registered file access is scoped to the owning page or session. The loopback UI is not a public server or a sandbox for untrusted script code.
 
 ### Theme and shared helpers
 
