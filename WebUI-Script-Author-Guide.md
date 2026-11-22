@@ -92,7 +92,7 @@ The catalog covers all 30 contract types. Inspect the running contract from Lich
 | `slider` | number with `min`/`max`/`step` | `change` |
 | `select` | string from `options`, optionally `editable` | `change` |
 
-A `number_input` clamps a typed value that is out of range the way a GTK spin button does: on blur and at submit, it is brought back inside `min`/`max`. A value above the maximum becomes the highest legal step at or below it, rounded to the step's precision. A render that arrives while the user is still typing leaves the value alone. The server still refuses out-of-range values, so validate values your script sets itself.
+A `number_input` clamps a typed value that is out of range the way a GTK spin button does: on blur and at submit, it is brought back inside `min`/`max`. A value above the maximum becomes the highest legal step at or below it, rounded to the step's precision. While the user types past a bound (above a positive maximum, or below a negative minimum), the live `change` event reports that bound without changing the text, so a script that saves live values gets what blur or submit would produce; a value short of the minimum is treated as the start of a longer number and reports nothing until blur. (Proposed in PR [#2423](https://github.com/elanthia-online/lich-5/pull/2423)) A render that arrives while the user is still typing leaves the value alone. The server still refuses out-of-range values, so validate values your script sets itself.
 
 `select` and `radio` take `options: [{ value: 'fast', label: 'Fast' }]`. Text inputs use `value:`. A checkbox, toggle or radio option uses `checked:` and emits `payload[:value]`. The schema gives the initial values required by each component.
 
