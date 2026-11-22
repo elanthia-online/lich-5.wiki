@@ -2,6 +2,9 @@
 
 > *Moved from lich-5 `docs/frontends/saved-frontend-editing.md` on 2026-11-17 (lich-5 `main` at `ef9059e`). The code is authoritative; if this page and the code disagree, the code wins and this page needs an update.*
 
+> [!NOTE]
+> **Using the WebUI beta?** Everything up to [In the WebUI beta](#in-the-webui-beta) describes the current release's GTK launcher. The WebUI beta replaces that launcher, so its editing, Manual Entry and regression-check steps are different; see [In the WebUI beta](#in-the-webui-beta). Frontend definitions, `frontends.yml` and argument handling are the same in both.
+
 Open **Account Management > Accounts** and expand the account. Edit a character's
 **Frontend** cell using its dropdown. The choice saves when the cell edit is
 committed; pressing Escape before committing leaves the entry unchanged.
@@ -109,3 +112,26 @@ detected-client radio buttons, and Custom's fallback and field visibility. It ne
 authenticates to the game nor accesses saved player accounts. Ordinary RSpec
 coverage also exercises a frontend edit followed by another character's Manual
 Login save through the production notification and persistence paths.
+
+## In the WebUI beta
+
+> [!WARNING]
+> **Not released yet.** This section describes the WebUI launcher on Lich 5 branch `webui/p27-beta-hardening` at commit `7fa82d89ac5baf43ea35c47c4dfd95534b5281f6`, ahead of release. The GTK steps above still apply to the current release.
+
+The WebUI beta replaces the GTK launcher described above. Frontend definitions, `frontends.yml`, argument handling and headless operation are unchanged. What differs:
+
+**Editing a character's frontend.** In the WebUI launcher, open **Account Management > Accounts**, select a character row, and choose **Edit Character**. Change the **Frontend** dropdown and choose **Save Character**. **Back to Accounts** leaves the saved entry unchanged. The Accounts table only displays saved values; you can't edit them inline. Changing the association still preserves account credentials, favorite status, and any per-entry custom launch command and directory.
+
+**Manual Entry** replaces Manual Login. It has a **Front end** dropdown backed by the same catalog, which includes configured, detected and unavailable choices. The **Custom launch command** checkbox reveals the command and working-directory fields for the selected frontend; it is not a separate radio choice. Enabling it requires a nonblank command. Native-only adapters such as Saga disable that checkbox. Manual Entry checks frontend availability before Play, including when the checkbox is used. An unavailable choice shows a notice to check its configuration in **Frontends** or choose another front end, rather than silently selecting a different frontend. A configured custom frontend has its own catalog availability rules.
+
+**Duplicates and stale entries.** A missing selected entry is rejected; refresh the account list if another window removed or changed it. Adding a character checks for an existing matching destination. Editing an existing character does not run that duplicate check, so it can create equivalent saved entries; don't rely on the editor to deduplicate. The launcher refreshes its catalog after account changes and preserves existing entry data when saving Manual Entry choices.
+
+**Unavailable Wrayth entry.** As above, this is not evidence of bad credentials. The launcher notice points to the **Frontends** configuration controls.
+
+**Regression checks.** The GTK inline editor, the GTK message boxes and `spec/native/frontend_inline_smoke.rb` are removed in the beta. The WebUI launcher and catalog are covered by:
+
+```sh
+rspec spec/lib/common/webui_launcher_redux_spec.rb spec/lib/common/webui_launcher_workflows_spec.rb spec/lib/common/webui_launcher spec/lib/common/frontend_choices_spec.rb
+```
+
+These tests isolate authentication, accounts and process launches. They cover character editing, supported-but-unavailable choices, cancellation, catalog updates and launch gating, without authenticating to a live game or reading player accounts. Browser and OS-window acceptance are separate; see [WebUI validation](https://github.com/elanthia-online/lich-5/blob/7fa82d89ac5baf43ea35c47c4dfd95534b5281f6/spec/README.md#webui-validation) in `spec/README.md`. For script windows, see the [WebUI Script Author Guide](WebUI-Script-Author-Guide).
