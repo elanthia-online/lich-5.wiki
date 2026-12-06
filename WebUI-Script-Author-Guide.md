@@ -1,9 +1,9 @@
 # WebUI for Lich script authors
 
 > [!WARNING]
-> **Not released yet.** WebUI is still on a pull-request branch. It is published here early so script authors can start preparing GTK conversions. Names and behavior can still change before release. Check `Lich::API.webui_contract_version` in your Lich against the version below, and expect this page to be updated as the branch moves.
+> **Not released yet.** WebUI is still on a pull-request branch. It is published here early so script authors can start preparing GTK conversions. Names and behavior can still change before release. Check `Lich::API.webui_contract_version` in your Lich against the version below, and expect this page to be updated as the branch moves. On a release without WebUI, that method is undefined.
 
-This guide describes the script-author API on Lich 5 branch `webui/p27-beta-hardening` at commit `7fa82d89ac5baf43ea35c47c4dfd95534b5281f6` (WebUI contract `2.52.0`). This is branch behavior ahead of release. In a running Lich, call `Lich::API.webui_contract_version` to identify the loaded contract.
+This guide describes the script-author API on Lich 5 branch `webui/p27-beta-hardening` at commit `52ceca304f1074c5bc2f173234718a6b2a0bef98` (WebUI contract `2.53.0`). This is branch behavior ahead of release. In a running Lich, call `Lich::API.webui_contract_version` to identify the loaded contract.
 
 Contents
 
@@ -92,7 +92,7 @@ The catalog covers all 30 contract types. Inspect the running contract from Lich
 | `slider` | number with `min`/`max`/`step` | `change` |
 | `select` | string from `options`, optionally `editable` | `change` |
 
-A `number_input` clamps a typed value that is out of range the way a GTK spin button does: on blur and at submit, it is brought back inside `min`/`max`. A value above the maximum becomes the highest legal step at or below it, rounded to the step's precision. While the user types past a bound (above a positive maximum, or below a negative minimum), the live `change` event reports that bound without changing the text, so a script that saves live values gets what blur or submit would produce; a value short of the minimum is treated as the start of a longer number and reports nothing until blur. (Proposed in PR [#2423](https://github.com/elanthia-online/lich-5/pull/2423)) A render that arrives while the user is still typing leaves the value alone. The server still refuses out-of-range values, so validate values your script sets itself.
+A `number_input` clamps a typed value that is out of range the way a GTK spin button does: on blur and at submit, it is brought back inside `min`/`max`. A value above the maximum becomes the highest legal step at or below it, rounded to the step's precision. While the user types past a bound (a positive number above the maximum, or a negative number below the minimum), the live `change` event reports that bound without changing the text, so a script that saves live values gets what blur or submit would produce; a value short of the minimum is treated as the start of a longer number and reports nothing until blur. A render that arrives while the user is still typing leaves the value alone. The server still refuses out-of-range values, so validate values your script sets itself.
 
 `select` and `radio` take `options: [{ value: 'fast', label: 'Fast' }]`. Text inputs use `value:`. A checkbox, toggle or radio option uses `checked:` and emits `payload[:value]`. The schema gives the initial values required by each component.
 
@@ -103,7 +103,7 @@ Common attributes include `disabled:`, `hidden:`, `tooltip:`, `align:`, `margin:
 - `table` takes `columns: [{ key:, label:, ... }]` and `rows: [{ key:, cells:, ... }]`. Use stable row keys and map cells by column key. Tree rows can name a parent row key with `parent:`. The table supports sorting, `search_column:`, `selection: :none/:single/:browse/:multi`, and same-page transfers between tables with the same `transfer_group:`. The script owns all row mutations.
 - Table event payloads include `row_activate` (`:row`, optional `:column`), `selection_change` (`:rows`), `cursor_change` (`:row`, optional `:column`), `cell_edit` (`:row`, `:column`, `:value`), `row_toggle` (`:row`, `:expanded`), `sort_change` (`:column`, `:direction`), `column_activate` (`:column`) and `row_drop` (`:source` component ID, `:row`). Bind the events you need. For editable cells use a column `editor: { type: :text }` or the schema's `:number`, `:checkbox` or `:select` shape. Apply accepted edits to your Ruby row model and refresh.
 - `dialog` is the underlying dialog component. Use `webui_modal` for the managed result, viewer policy, timeout and cleanup.
-- `composite` is a bounded drawing surface with `width:`, `height:`, `layers:` and optional zoom and hit events. Supported layers include rectangles, markers, images, bars, labels and hit regions. See `webui_schema(:composite)` and `lib/webui/contract/composite.rb` for the layer records. With `surface_events` on, a modified click goes to `surface_activate`, not to a hit region's `region_activate`, and its `modifiers` lists `ctrl`, `shift`, `alt` and `meta` (Cmd). On macOS, Ctrl+click is the context-menu click and arrives as a `secondary` click, so bind Cmd (`meta`) there for actions that use Ctrl+click on other platforms. (Proposed in PR [#2471](https://github.com/elanthia-online/lich-5/pull/2471))
+- `composite` is a bounded drawing surface with `width:`, `height:`, `layers:` and optional zoom and hit events. Supported layers include rectangles, markers, images, bars, labels and hit regions. See `webui_schema(:composite)` and `lib/webui/contract/composite.rb` for the layer records. With `surface_events` on, a modified click goes to `surface_activate`, not to a hit region's `region_activate`, and its `modifiers` lists `ctrl`, `shift`, `alt` and `meta` (Cmd). On macOS, Ctrl+click is the context-menu click and arrives as a `secondary` click, so bind Cmd (`meta`) there for actions that use Ctrl+click on other platforms.
 
 For a local image, register a directory in an approved data root with `Lich::WebUI.service.register_files(alias_name, directory, owner: owner)`. It returns a prefix such as `/files/my-alias/`. Append the URL-encoded relative filename and use that URL as `image(src: ...)` or an image layer's `src:`. Use a unique alias and supported files such as PNG or JPEG. The owner lifecycle revokes the alias.
 
@@ -502,7 +502,7 @@ The first Save or Cancel outcome wins. A closed window cancels via its callback.
 
 ### Where to look in the source
 
-These paths also exist on `main`, where the WebUI code is dormant until activation. The behavior this page describes is on the [WebUI branch](https://github.com/elanthia-online/lich-5/tree/7fa82d89ac5baf43ea35c47c4dfd95534b5281f6/), so read the files there.
+These paths also exist on `main`, where the WebUI code is dormant until activation. The behavior this page describes is on the [WebUI branch](https://github.com/elanthia-online/lich-5/tree/52ceca304f1074c5bc2f173234718a6b2a0bef98/), so read the files there.
 
 - `lib/api/webui.rb`: the public author API (`webui_page`, `webui_adapter`, `webui_start`, `webui_open`, `webui_refresh`, `webui_modal`, `webui_schema`, `webui_terminate_owner`).
 - `lib/webui.rb`: module-level helpers including `close`, `callback_queue`, `callback_scheduler`, `before_owner_terminate`.
@@ -510,7 +510,7 @@ These paths also exist on `main`, where the WebUI code is dormant until activati
 - `lib/webui/tree_builder.rb`: the render DSL (`component`, `collection`, `submit`, facilities).
 - `lib/webui/settings_form.rb`, `lib/webui/list_settings_form.rb`: the ready-made forms.
 - `lib/common/script_scope/gtk/`: the shim, one file per GTK family.
-- [Section 7](#7-hosting-compatibility-policy-and-lifecycle-details) of this page (formerly the branch's `docs/webui-integration.md`) and [`docs/engine/gtk-hardening.md`](https://github.com/elanthia-online/lich-5/blob/7fa82d89ac5baf43ea35c47c4dfd95534b5281f6/docs/engine/gtk-hardening.md): hosting, compatibility policy and lifecycle.
+- [Section 7](#7-hosting-compatibility-policy-and-lifecycle-details) of this page (formerly the branch's `docs/webui-integration.md`) and [`docs/engine/gtk-hardening.md`](https://github.com/elanthia-online/lich-5/blob/52ceca304f1074c5bc2f173234718a6b2a0bef98/docs/engine/gtk-hardening.md): hosting, compatibility policy and lifecycle.
 - `bench/native_webui_smoke.rb`: an interactive macOS/Windows check with a native page and a shim window.
 
 ---
@@ -561,13 +561,13 @@ The Builder mapping translates a supported subset of GTK 3 XML into the same scr
 - Native presentation (topmost, opacity and so on) must be requested through the component contract; CSS cannot make an OS-level topmost window.
 - Explicit caller geometry takes precedence over saved geometry and defaults. Pages with `configure` handlers, including shim windows, own their geometry policy.
 - A Chrome/Edge window reports only its current screen, as source `browser` with `primary` false. A `target: :primary` request against such a viewer falls back to its active screen and reports `fallback: true`.
-- `lich5-update --beta` first checks that this computer can open the beta's windows. It needs one of these:
+- In v5.25.1 and later, `lich5-update --beta` first checks that this computer can open the beta's windows. It needs one of these:
   - a valid `LICH_WEBUI_BROWSER`;
   - a browser that discovery finds;
   - on macOS, the Swift compiler from the Xcode Command Line Tools (`xcode-select --install`), so the helper can be built.
 
   If none of them is available, it refuses the install and changes nothing. A session started with `--no-gui` is warned instead, because the beta replaces the installation that windowed sessions on that computer start from. To install anyway, set `LICH_WEBUI_BROWSER` to the full path of Chrome, Edge, Brave or Arc and restart Lich.
-- The shared loopback host authenticates page and WebSocket access. Launch URLs are short-lived credentials: do not persist or log them. Echoing a shim widget prints its class, properties and children, and the WebUI service, server, adapter and compatibility session print only an opaque summary. `YAML.dump` of a shim widget, page, component or the service writes the same redacted summary that `inspect` prints, so it does not reach a viewer's resume token or a `password_input` value. (Proposed in PR [#2426](https://github.com/elanthia-online/lich-5/pull/2426)) Even so, do not log, `pp` or dump WebUI objects in shipped scripts. Registered file access is scoped to the owning page or session. The loopback UI is not a public server or a sandbox for untrusted script code.
+- The shared loopback host authenticates page and WebSocket access. Launch URLs are short-lived credentials: do not persist or log them. Echoing a shim widget prints its class, properties and children, and the WebUI service, server, adapter and compatibility session print only an opaque summary. `YAML.dump` of a page, component or the service writes the same redacted summary that `inspect` prints, and a shim widget's dump shows its session and handles only as redacted summaries, so neither reaches a viewer's resume token or a `password_input` value. Even so, do not log, `pp` or dump WebUI objects in shipped scripts. Registered file access is scoped to the owning page or session. The loopback UI is not a public server or a sandbox for untrusted script code.
 
 ### Theme and shared helpers
 

@@ -13,9 +13,9 @@ Use the **Frontends** tab to configure an executable, extra arguments, or a cust
 frontend before assigning it to a character. Missing desktop clients remain
 visible and annotated rather than silently replacing a saved association.
 
-**Manual Login** shows detected frontends as radio buttons, plus an always-present
+**Manual Entry** shows detected frontends as radio buttons, plus an always-present
 **Custom** option. Unavailable clients stay in the configuration surfaces, not
-in the Manual Login choices. Selecting Custom automatically checks **Custom
+in the Manual Entry choices. Selecting Custom automatically checks **Custom
 launch command** and reveals its command and working-directory fields. Custom
 requires a nonblank command before Play can authenticate or save an entry.
 It uses the historical Wrayth (`stormfront`) protocol identity; this does not
@@ -32,7 +32,7 @@ Changing the association preserves account credentials, favorite status, and any
 per-entry custom launch command and directory. It does not log in or change other
 characters. Duplicate destination entries and stale selections are rejected;
 refresh the account list if another window changed the entry.
-Manual Login refreshes its saved-entry cache after account changes and again
+Manual Entry refreshes its saved-entry cache after account changes and again
 before saving a quick entry, preserving frontend settings edited in another tab.
 
 Additional arguments preserve literal spaces and empty values. For example,
@@ -76,8 +76,8 @@ custom:
     capabilities: [xml, streams]
 ```
 
-`executable`, `directory`, and `arguments` are optional. Custom definitions
-require a unique stable ID, label, and command; IDs must not replace a built-in
+For built-ins, `executable` and `arguments` are optional overrides; custom
+definitions may also set `directory`. Custom definitions require a unique stable ID, label, and command; IDs must not replace a built-in
 name or alias. Built-ins retain their protocol capabilities. Command placeholders
 are `%host%`, `%port%`, and `%key%`; never put account passwords in commands.
 These settings are trusted executable configuration, not a sandbox. Import only
@@ -116,13 +116,13 @@ Login save through the production notification and persistence paths.
 ## In the WebUI beta
 
 > [!WARNING]
-> **Not released yet.** This section describes the WebUI launcher on Lich 5 branch `webui/p27-beta-hardening` at commit `7fa82d89ac5baf43ea35c47c4dfd95534b5281f6`, ahead of release. The GTK steps above still apply to the current release.
+> **Not released yet.** This section describes the WebUI launcher on Lich 5 branch `webui/p27-beta-hardening` at commit `52ceca304f1074c5bc2f173234718a6b2a0bef98`, ahead of release. The GTK steps above still apply to the current release.
 
 The WebUI beta replaces the GTK launcher described above. Frontend definitions, `frontends.yml`, argument handling and headless operation are unchanged. What differs:
 
 **Editing a character's frontend.** In the WebUI launcher, open **Account Management > Accounts**, select a character row, and choose **Edit Character**. Change the **Frontend** dropdown and choose **Save Character**. **Back to Accounts** leaves the saved entry unchanged. The Accounts table only displays saved values; you can't edit them inline. Changing the association still preserves account credentials, favorite status, and any per-entry custom launch command and directory.
 
-**Manual Entry** replaces Manual Login. It has a **Front end** dropdown backed by the same catalog, which includes configured, detected and unavailable choices. The **Custom launch command** checkbox reveals the command and working-directory fields for the selected frontend; it is not a separate radio choice. Enabling it requires a nonblank command. Native-only adapters such as Saga disable that checkbox. Manual Entry checks frontend availability before Play, including when the checkbox is used. An unavailable choice shows a notice to check its configuration in **Frontends** or choose another front end, rather than silently selecting a different frontend. A configured custom frontend has its own catalog availability rules.
+**Manual Entry** in the WebUI launcher has a **Front end** dropdown backed by the same catalog, where the GTK tab used radio buttons. The dropdown includes configured, detected and unavailable choices. The **Custom launch command** checkbox reveals the command and working-directory fields for the selected frontend; it is not a separate radio choice. Enabling it requires a nonblank command. Native-only adapters such as Saga disable that checkbox. Manual Entry checks frontend availability before Play, including when the checkbox is used. An unavailable choice shows a notice to check its configuration in **Frontends** or choose another front end, rather than silently selecting a different frontend. A configured custom frontend has its own catalog availability rules.
 
 **Duplicates and stale entries.** A missing selected entry is rejected; refresh the account list if another window removed or changed it. Adding a character checks for an existing matching destination. Editing an existing character does not run that duplicate check, so it can create equivalent saved entries; don't rely on the editor to deduplicate. The launcher refreshes its catalog after account changes and preserves existing entry data when saving Manual Entry choices.
 
@@ -134,4 +134,4 @@ The WebUI beta replaces the GTK launcher described above. Frontend definitions, 
 rspec spec/lib/common/webui_launcher_redux_spec.rb spec/lib/common/webui_launcher_workflows_spec.rb spec/lib/common/webui_launcher spec/lib/common/frontend_choices_spec.rb
 ```
 
-These tests isolate authentication, accounts and process launches. They cover character editing, supported-but-unavailable choices, cancellation, catalog updates and launch gating, without authenticating to a live game or reading player accounts. Browser and OS-window acceptance are separate; see [WebUI validation](https://github.com/elanthia-online/lich-5/blob/7fa82d89ac5baf43ea35c47c4dfd95534b5281f6/spec/README.md#webui-validation) in `spec/README.md`. For script windows, see the [WebUI Script Author Guide](WebUI-Script-Author-Guide).
+These tests isolate authentication, accounts and process launches. They cover character editing, supported-but-unavailable choices, cancellation, catalog updates and launch gating, without authenticating to a live game or reading player accounts. Browser and OS-window acceptance are separate; see [WebUI validation](https://github.com/elanthia-online/lich-5/blob/52ceca304f1074c5bc2f173234718a6b2a0bef98/spec/README.md#webui-validation) in `spec/README.md`. For script windows, see the [WebUI Script Author Guide](https://github.com/elanthia-online/lich-5/wiki/WebUI-Script-Author-Guide).
