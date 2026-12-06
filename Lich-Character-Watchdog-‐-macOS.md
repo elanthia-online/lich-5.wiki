@@ -21,7 +21,7 @@ A Bash-based watchdog that ensures a specific Lich character session stays runni
  
 The watchdog considers a character "running" only if **both** of these are true:
  
-1. **Session file present** — Lich writes `<tmpdir>/simutronics/sessions/<CharacterName>.session` while connected. On macOS, `<tmpdir>` is **not** `/tmp` — see [the next section](#the-macos-tempdir-gotcha).
+1. **Session file present** — Lich writes `<tmpdir>/simutronics/sessions/<CharacterName>.session` while a front end is connected (the name is written with the first letter upper case and the rest lower case, e.g. `Mycharname.session`). A `--headless` launch writes it too; plain `--without-frontend` without a detachable client doesn't. On macOS, `<tmpdir>` is **not** `/tmp` — see [the next section](#the-macos-tempdir-gotcha).
 2. **Matching process alive** — A `ruby` process exists whose command line references `lich` and `--login <CharacterName>`.
 If either signal is missing, the watchdog launches Lich with the configured arguments.
  
@@ -34,6 +34,9 @@ If either signal is missing, the watchdog launches Lich with the configured argu
 | Lich crashed hard (stale session file) | ✅ | ❌ | Relaunch |
 | Lich starting up (process before session) | ❌ | ✅ | Relaunch* |
  
+> [!TIP]
+> If all you need is to get back in after a dropped connection, Lich can do that itself: add `--reconnect` to your launch arguments (and optionally `--reconnect-delay=SECONDS`; the default is 60). The watchdog is for when the whole Lich process has stopped.
+
 > [!NOTE]
 > The startup race window is small; with a 10-minute schedule it's very unlikely to trigger a duplicate launch. If you see duplicate launches in the log, that's the cause.
  
@@ -78,25 +81,28 @@ Save this as `~/bin/lich-watchdog.sh` (or `~/.local/bin/lich-watchdog.sh`) and m
 # Considers the character "running" only if BOTH are true:
 #   1. Lich's session file exists at $LICH_SESSION_DIR/<Char>.session
 #   2. A ruby process is alive whose command line references lich + --login <Char>
- 
+
 set -u
- 
+
 # ---- Config ----------------------------------------------------------------
+# Write the name the way Lich names the session file: first letter upper case,
+# the rest lower case (Mycharname, not MyCharName).
 CHARACTER_NAME="${CHARACTER_NAME:-Mycharname}"
 RUBY_BIN="${RUBY_BIN:-/usr/bin/ruby}"
 LICH_DIR="${LICH_DIR:-$HOME/lich5}"
 LICH_SCRIPT="${LICH_SCRIPT:-lich.rbw}"
-# Pass launch args as a single string; respects shell quoting.
+# Launch args as one string, split on whitespace. Quotes inside it are NOT
+# honoured, so no single argument may contain a space.
 LICH_ARGS="${LICH_ARGS:---login $CHARACTER_NAME --gemstone --stormfront}"
 LOG_FILE="${LOG_FILE:-$HOME/Library/Logs/lich-watchdog/watchdog.log}"
- 
+
 # Session dir — on macOS this MUST be set explicitly to where Lich actually
 # writes (see wiki, "macOS tempdir gotcha"). Default uses $TMPDIR which may
 # or may not match what Lich sees from its own launch context.
-LICH_SESSION_DIR="${LICH_SESSION_DIR:-${TMPDIR}simutronics/sessions}"
+LICH_SESSION_DIR="${LICH_SESSION_DIR:-${TMPDIR:-/tmp/}simutronics/sessions}"
 SESSION_FILE="$LICH_SESSION_DIR/${CHARACTER_NAME}.session"
 # ---------------------------------------------------------------------------
- 
+
 log() {
   local stamp
   stamp="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -105,53 +111,65 @@ log() {
   mkdir -p -- "$dir" 2>/dev/null || true
   printf '[%s] %s\n' "$stamp" "$*" >> "$LOG_FILE" 2>/dev/null || true
 }
- 
+
 test_session_file() {
   [[ -f "$SESSION_FILE" ]]
 }
- 
+
 test_lich_process() {
   # Match any ruby process whose command line references lich AND
-  # --login <Character>. Case-insensitive; tolerates "--login Name" or
-  # "--login=Name". pgrep -f matches against the full command line.
+  # --login <Character>. Case-insensitive. Lich only accepts "--login Name"
+  # (not "--login=Name"). pgrep -f matches against the full command line.
+  local pattern
+  # Escape regex metacharacters in the character name.
   local escaped
   escaped="$(printf '%s' "$CHARACTER_NAME" | sed 's/[][\\.^$*+?(){}|/]/\\&/g')"
-  local pattern="lich.*--login[[:space:]=]+${escaped}([[:space:]]|\$)"
+  pattern="lich.*--login[[:space:]]+${escaped}([[:space:]]|$)"
   pgrep -fi -- "$pattern" >/dev/null 2>&1
 }
- 
+
 main() {
   local session_ok=0 process_ok=0
   test_session_file && session_ok=1
   test_lich_process && process_ok=1
- 
+
   if (( session_ok == 1 && process_ok == 1 )); then
     log "OK: $CHARACTER_NAME running (session file + process both present)."
     exit 0
   fi
- 
+
   local reasons=()
   (( session_ok == 0 )) && reasons+=("no session file")
   (( process_ok == 0 )) && reasons+=("no matching ruby process")
-  local IFS=', '
-  log "Not running for $CHARACTER_NAME (${reasons[*]}). Launching..."
- 
+  local reason_text
+  reason_text="$(printf '%s, ' "${reasons[@]}")"
+  reason_text="${reason_text%, }"
+  log "Not running for $CHARACTER_NAME ($reason_text). Launching..."
+
   if [[ ! -x "$RUBY_BIN" ]]; then
     log "ERROR: ruby not executable at $RUBY_BIN"; exit 2
   fi
   if [[ ! -f "$LICH_DIR/$LICH_SCRIPT" ]]; then
     log "ERROR: $LICH_SCRIPT not found in $LICH_DIR"; exit 2
   fi
- 
-  # Launch detached so the watchdog exit doesn't take Lich with it.
+
+  # Split LICH_ARGS on whitespace into an array, so arguments that contain
+  # commas (e.g. --start-scripts=repository,go2) stay whole.
+  local -a lich_args
+  read -r -a lich_args <<< "$LICH_ARGS"
+
+  # Launch detached so the watchdog's exit doesn't take Lich with it.
+  # Under launchd this also needs AbandonProcessGroup set to true in the
+  # plist: otherwise launchd kills the job's whole process group, including
+  # this Lich, as soon as this script exits.
   ( cd "$LICH_DIR" && \
-    nohup "$RUBY_BIN" "$LICH_SCRIPT" $LICH_ARGS \
+    nohup "$RUBY_BIN" "$LICH_SCRIPT" "${lich_args[@]}" \
       >/dev/null 2>&1 < /dev/null & )
- 
-  log "Launched: $RUBY_BIN $LICH_SCRIPT $LICH_ARGS (cwd=$LICH_DIR)"
+
+  log "Launched: $RUBY_BIN $LICH_SCRIPT ${lich_args[*]} (cwd=$LICH_DIR)"
   exit 0
 }
- 
+
 main "$@"
 ```
  
@@ -162,7 +180,7 @@ chmod +x ~/bin/lich-watchdog.sh
 ```
  
 > [!WARNING]
-> Don't use `/usr/bin/ruby` blindly — the system Ruby on macOS is old (2.6) and deprecated. Use the Ruby you actually run Lich with: probably `rbenv which ruby`, `asdf which ruby`, or `/opt/homebrew/bin/ruby` (Apple Silicon) / `/usr/local/bin/ruby` (Intel). Confirm with `which ruby` from the same shell you'd normally launch Lich from.
+> Don't use `/usr/bin/ruby` blindly — the system Ruby on macOS is old (2.6) and deprecated, and Lich needs Ruby 4.0 or newer. Use the Ruby you actually run Lich with: probably `rbenv which ruby`, `asdf which ruby`, or `/opt/homebrew/bin/ruby` (Apple Silicon) / `/usr/local/bin/ruby` (Intel). Confirm with `which ruby` from the same shell you'd normally launch Lich from.
  
 ## Configuration
  
@@ -171,10 +189,10 @@ The script reads configuration from environment variables, with defaults. Set th
 | Variable | Description | Default |
 |---|---|---|
 | `CHARACTER_NAME` | Character name as it appears in `--login` | `Mycharname` |
-| `RUBY_BIN` | Full path to `ruby` executable | `/usr/bin/ruby` (override this) |
+| `RUBY_BIN` | Full path to `ruby` executable (Ruby 4.0 or newer) | `/usr/bin/ruby` (override this) |
 | `LICH_DIR` | Lich install directory | `$HOME/lich5` |
 | `LICH_SCRIPT` | Lich entry script | `lich.rbw` |
-| `LICH_ARGS` | Launch arguments (must match how you normally launch) | `--login $CHARACTER_NAME --gemstone --stormfront` |
+| `LICH_ARGS` | Launch arguments (must match how you normally launch), split on spaces | `--login $CHARACTER_NAME --gemstone --stormfront` |
 | `LOG_FILE` | Where to write watchdog activity | `$HOME/Library/Logs/lich-watchdog/watchdog.log` |
 | `LICH_SESSION_DIR` | Where Lich writes session files | `${TMPDIR}simutronics/sessions` |
  
@@ -186,12 +204,13 @@ Before scheduling, launch Lich the normal way for your character, then run:
 ps -eo pid,args | grep -i lich | grep -v grep
 ```
  
-Look at the actual command line. The regex `lich.*--login[[:space:]=]+<name>` expects something like:
+Look at the actual command line. The regex `lich.*--login[[:space:]]+<name>` expects something like:
  
 - ✅ `ruby lich.rbw --login Mycharname --gemstone --stormfront`
-- ✅ `ruby lich.rbw --login=Mycharname ...`
 - ❌ `ruby lich.rbw --login "Mycharname" ...` (quoted name won't match)
-If your real command quotes the name, change the pattern in `test_lich_process` from `--login[[:space:]=]+${escaped}` to `--login[[:space:]=]+"?${escaped}"?`.
+
+Lich only understands `--login Name` with a space; `--login=Name` is not recognised, so don't launch that way.
+If your real command quotes the name, change the pattern in `test_lich_process` from `--login[[:space:]]+${escaped}` to `--login[[:space:]]+"?${escaped}"?`.
  
 ## launchd setup
  
@@ -242,6 +261,9 @@ If your real command quotes the name, change the pattern in `test_lich_process` 
  
   <key>RunAtLoad</key>
   <true/>
+
+  <key>AbandonProcessGroup</key>
+  <true/>
  
   <key>StandardOutPath</key>
   <string>/Users/YOUR_USERNAME/Library/Logs/lich-watchdog/launchd.out.log</string>
@@ -258,14 +280,18 @@ If your real command quotes the name, change the pattern in `test_lich_process` 
 **Key things to know about this plist:**
 - `StartInterval` is in **seconds**. `600` = 10 minutes.
 - `RunAtLoad` fires the agent once immediately after loading, so you don't have to wait 10 minutes for the first run.
+- `AbandonProcessGroup` is required. When a job's script exits, launchd normally kills every remaining process in its process group, which would include the Lich the script just launched.
 - `StandardOutPath`/`StandardErrorPath` capture anything the script writes to stdout/stderr (separate from your `LOG_FILE`); useful for debugging launchd-side issues.
 ### 2. Load the agent
  
+Create the log folder first: launchd doesn't create the folders in `StandardOutPath`/`StandardErrorPath`.
+
 ```bash
+mkdir -p ~/Library/Logs/lich-watchdog
 launchctl load -w ~/Library/LaunchAgents/com.elanthia.lich-watchdog.plist
 ```
  
-The `-w` flag persists the load across logout/reboot.
+The `-w` flag persists the load across logout/reboot. (`launchctl load`/`unload` are the legacy commands; `launchctl bootstrap gui/$(id -u) <plist>` and `launchctl bootout gui/$(id -u) <plist>` are the current equivalents, and either works.)
  
 ### 3. Verify it's loaded
  

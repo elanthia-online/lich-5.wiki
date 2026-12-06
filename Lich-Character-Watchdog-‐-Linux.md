@@ -20,7 +20,7 @@ A Bash-based watchdog that ensures a specific Lich character session stays runni
  
 The watchdog considers a character "running" only if **both** of these are true:
  
-1. **Session file present** — Lich writes `<tmpdir>/simutronics/sessions/<CharacterName>.session` while connected. On Linux this is typically `/tmp/simutronics/sessions/`.
+1. **Session file present** — Lich writes `<tmpdir>/simutronics/sessions/<CharacterName>.session` while a front end is connected. On Linux this is typically `/tmp/simutronics/sessions/`. Lich writes the name with the first letter upper case and the rest lower case (`Mycharname.session`), and Linux file names are case-sensitive, so set `CHARACTER_NAME` the same way. A `--headless` launch writes the file too; plain `--without-frontend` without a detachable client doesn't.
 2. **Matching process alive** — A `ruby` process exists whose command line references `lich` and `--login <CharacterName>`.
 If either signal is missing, the watchdog launches Lich with the configured arguments.
  
@@ -33,6 +33,9 @@ If either signal is missing, the watchdog launches Lich with the configured argu
 | Lich crashed hard (stale session file) | ✅ | ❌ | Relaunch |
 | Lich starting up (process before session) | ❌ | ✅ | Relaunch* |
  
+> [!TIP]
+> If all you need is to get back in after a dropped connection, Lich can do that itself: add `--reconnect` to your launch arguments (and optionally `--reconnect-delay=SECONDS`; the default is 60). The watchdog is for when the whole Lich process has stopped.
+
 > [!NOTE]
 > The startup race window is small; with a 10-minute schedule it's very unlikely to trigger a duplicate launch. If you see duplicate launches in the log, that's the cause.
  
@@ -47,23 +50,26 @@ Save this as `~/.local/bin/lich-watchdog.sh` and make it executable (`chmod +x`)
 # Considers the character "running" only if BOTH are true:
 #   1. Lich's session file exists at <tmpdir>/simutronics/sessions/<Char>.session
 #   2. A ruby process is alive whose command line references lich + --login <Char>
- 
+
 set -u
- 
+
 # ---- Config ----------------------------------------------------------------
+# Write the name the way Lich names the session file: first letter upper case,
+# the rest lower case (Mycharname, not MyCharName).
 CHARACTER_NAME="${CHARACTER_NAME:-Mycharname}"
 RUBY_BIN="${RUBY_BIN:-/usr/bin/ruby}"
 LICH_DIR="${LICH_DIR:-$HOME/lich5}"
 LICH_SCRIPT="${LICH_SCRIPT:-lich.rbw}"
-# Pass launch args as a single string; respects shell quoting.
+# Launch args as one string, split on whitespace. Quotes inside it are NOT
+# honoured, so no single argument may contain a space.
 LICH_ARGS="${LICH_ARGS:---login $CHARACTER_NAME --gemstone --stormfront}"
 LOG_FILE="${LOG_FILE:-$HOME/.local/share/lich-watchdog/watchdog.log}"
- 
+
 # Session dir override. Default mirrors Ruby's Dir.tmpdir on Linux.
 LICH_SESSION_DIR="${LICH_SESSION_DIR:-/tmp/simutronics/sessions}"
 SESSION_FILE="$LICH_SESSION_DIR/${CHARACTER_NAME}.session"
 # ---------------------------------------------------------------------------
- 
+
 log() {
   local stamp
   stamp="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -72,56 +78,65 @@ log() {
   mkdir -p -- "$dir" 2>/dev/null || true
   printf '[%s] %s\n' "$stamp" "$*" >> "$LOG_FILE" 2>/dev/null || true
 }
- 
+
 test_session_file() {
   [[ -f "$SESSION_FILE" ]]
 }
- 
+
 test_lich_process() {
   # Match any ruby/rubyw process whose command line references lich AND
-  # --login <Character>. Case-insensitive; tolerates "--login Name" or
-  # "--login=Name". pgrep -f matches against the full command line.
+  # --login <Character>. Case-insensitive. Lich only accepts "--login Name"
+  # (not "--login=Name"). pgrep -f matches against the full command line.
   local pattern
   # Escape regex metacharacters in the character name.
   local escaped
   escaped="$(printf '%s' "$CHARACTER_NAME" | sed 's/[][\\.^$*+?(){}|/]/\\&/g')"
-  pattern="lich.*--login[[:space:]=]+${escaped}([[:space:]]|$)"
+  pattern="lich.*--login[[:space:]]+${escaped}([[:space:]]|$)"
   pgrep -fi -- "$pattern" >/dev/null 2>&1
 }
- 
+
 main() {
   local session_ok=0 process_ok=0
   test_session_file && session_ok=1
   test_lich_process && process_ok=1
- 
+
   if (( session_ok == 1 && process_ok == 1 )); then
     log "OK: $CHARACTER_NAME running (session file + process both present)."
     exit 0
   fi
- 
+
   local reasons=()
   (( session_ok == 0 )) && reasons+=("no session file")
   (( process_ok == 0 )) && reasons+=("no matching ruby process")
-  local IFS=', '
-  log "Not running for $CHARACTER_NAME (${reasons[*]}). Launching..."
- 
+  local reason_text
+  reason_text="$(printf '%s, ' "${reasons[@]}")"
+  reason_text="${reason_text%, }"
+  log "Not running for $CHARACTER_NAME ($reason_text). Launching..."
+
   if [[ ! -x "$RUBY_BIN" ]]; then
     log "ERROR: ruby not executable at $RUBY_BIN"; exit 2
   fi
   if [[ ! -f "$LICH_DIR/$LICH_SCRIPT" ]]; then
     log "ERROR: $LICH_SCRIPT not found in $LICH_DIR"; exit 2
   fi
- 
-  # Launch detached so the watchdog exit doesn't take Lich with it.
-  # nohup + setsid keeps it alive across the systemd unit's lifetime.
+
+  # Split LICH_ARGS on whitespace into an array, so arguments that contain
+  # commas (e.g. --start-scripts=repository,go2) stay whole.
+  local -a lich_args
+  read -r -a lich_args <<< "$LICH_ARGS"
+
+  # Launch detached so the watchdog's exit doesn't take Lich with it.
+  # Under systemd this also needs KillMode=process in the service unit:
+  # otherwise systemd kills everything the unit started, setsid or not,
+  # as soon as this oneshot script exits.
   ( cd "$LICH_DIR" && \
-    nohup setsid "$RUBY_BIN" "$LICH_SCRIPT" $LICH_ARGS \
+    nohup setsid "$RUBY_BIN" "$LICH_SCRIPT" "${lich_args[@]}" \
       >/dev/null 2>&1 < /dev/null & )
- 
-  log "Launched: $RUBY_BIN $LICH_SCRIPT $LICH_ARGS (cwd=$LICH_DIR)"
+
+  log "Launched: $RUBY_BIN $LICH_SCRIPT ${lich_args[*]} (cwd=$LICH_DIR)"
   exit 0
 }
- 
+
 main "$@"
 ```
  
@@ -137,11 +152,11 @@ The script reads configuration from environment variables, with defaults. You ca
  
 | Variable | Description | Default |
 |---|---|---|
-| `CHARACTER_NAME` | Character name as it appears in `--login` | `Mycharname` |
-| `RUBY_BIN` | Full path to `ruby` executable | `/usr/bin/ruby` |
+| `CHARACTER_NAME` | Character name as it appears in `--login`, first letter upper case and the rest lower case (it must match the session file name exactly) | `Mycharname` |
+| `RUBY_BIN` | Full path to `ruby` executable. Lich needs Ruby 4.0 or newer, and many distributions' `/usr/bin/ruby` is older: check with `ruby -v`, or point this at an rbenv/asdf Ruby | `/usr/bin/ruby` |
 | `LICH_DIR` | Lich install directory | `$HOME/lich5` |
 | `LICH_SCRIPT` | Lich entry script | `lich.rbw` |
-| `LICH_ARGS` | Launch arguments (must match how you normally launch) | `--login $CHARACTER_NAME --gemstone --stormfront` |
+| `LICH_ARGS` | Launch arguments (must match how you normally launch), split on spaces. `--stormfront` and `--wizard` run a Windows front end through Wine on Linux; use whatever front-end option you normally launch with | `--login $CHARACTER_NAME --gemstone --stormfront` |
 | `LOG_FILE` | Where to write watchdog activity | `$HOME/.local/share/lich-watchdog/watchdog.log` |
 | `LICH_SESSION_DIR` | Override the session-file directory | `/tmp/simutronics/sessions` |
  
@@ -153,12 +168,13 @@ Before scheduling, launch Lich the normal way for your character, then run:
 ps -eo pid,args | grep -i lich | grep -v grep
 ```
  
-Look at the actual command line. The regex `lich.*--login[[:space:]=]+<name>` expects something like:
+Look at the actual command line. The regex `lich.*--login[[:space:]]+<name>` expects something like:
  
 - ✅ `ruby lich.rbw --login Mycharname --gemstone --stormfront`
-- ✅ `ruby lich.rbw --login=Mycharname ...`
 - ❌ `ruby lich.rbw --login "Mycharname" ...` (quoted name won't match)
-If your real command quotes the name, change the pattern in `test_lich_process` from `--login[[:space:]=]+${escaped}` to `--login[[:space:]=]+"?${escaped}"?`.
+
+Lich only understands `--login Name` with a space; `--login=Name` is not recognised, so don't launch that way.
+If your real command quotes the name, change the pattern in `test_lich_process` from `--login[[:space:]]+${escaped}` to `--login[[:space:]]+"?${escaped}"?`.
  
 ### Verifying the session file path
  
@@ -185,6 +201,9 @@ After=graphical-session.target
  
 [Service]
 Type=oneshot
+# Keep the launched Lich running after this script exits. Without this,
+# systemd kills every process the unit started when the oneshot finishes.
+KillMode=process
 # Edit these to match your setup
 Environment=CHARACTER_NAME=Mycharname
 Environment=RUBY_BIN=/usr/bin/ruby
@@ -214,14 +233,13 @@ Description=Run Lich watchdog every 10 minutes
 OnBootSec=2min
 OnUnitActiveSec=10min
 Unit=lich-watchdog.service
-Persistent=true
  
 [Install]
 WantedBy=timers.target
 ```
  
 > [!TIP]
-> `OnBootSec=2min` delays the first run for 2 minutes after boot to give your graphical session time to come up. `Persistent=true` ensures the timer catches up if the system was asleep when a scheduled run was missed.
+> `OnBootSec=2min` delays the first run for 2 minutes after boot to give your graphical session time to come up. `OnUnitActiveSec=10min` then runs it 10 minutes after each previous run. (Don't add `Persistent=true` here: it only has an effect on timers that use `OnCalendar=`.)
  
 ### 3. Enable and start
  
@@ -331,17 +349,20 @@ Rename the unit to `lich-watchdog@.service` and reference the instance name insi
 ```ini
 [Service]
 Type=oneshot
+KillMode=process
 Environment=CHARACTER_NAME=%i
 Environment="LICH_ARGS=--login %i --gemstone --stormfront"
 # ... rest of unit
 ExecStart=%h/.local/bin/lich-watchdog.sh
 ```
  
+The instance name (`Chara` below) is used as the character name, so write it as `Mycharname`-style capitalization.
+
 Then enable per-character:
  
 ```bash
-systemctl --user enable --now lich-watchdog@CharA.timer
-systemctl --user enable --now lich-watchdog@CharB.timer
+systemctl --user enable --now lich-watchdog@Chara.timer
+systemctl --user enable --now lich-watchdog@Charb.timer
 ```
  
 You'll need a matching templated timer (`lich-watchdog@.timer`) that calls `lich-watchdog@%i.service`.

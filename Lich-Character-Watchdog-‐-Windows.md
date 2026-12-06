@@ -20,7 +20,7 @@ A PowerShell-based watchdog that ensures a specific Lich character session stays
  
 The watchdog considers a character "running" only if **both** of these are true:
  
-1. **Session file present** — Lich writes `%TEMP%\simutronics\sessions\<CharacterName>.session` while connected.
+1. **Session file present** — Lich writes `%TEMP%\simutronics\sessions\<CharacterName>.session` while a front end is connected (the name is written with the first letter capitalized, e.g. `Mycharname.session`). A `--headless` launch writes it too; plain `--without-frontend` without a detachable client doesn't, so this watchdog doesn't suit that mode.
 2. **Matching process alive** — A `rubyw.exe` process exists whose command line references `lich` and `--login <CharacterName>`.
 If either signal is missing, the watchdog launches Lich with the configured arguments.
  
@@ -33,12 +33,15 @@ If either signal is missing, the watchdog launches Lich with the configured argu
 | Lich crashed hard (stale session file) | ✅ | ❌ | Relaunch |
 | Lich starting up (process before session) | ❌ | ✅ | Relaunch* |
  
+> [!TIP]
+> If all you need is to get back in after a dropped connection, Lich can do that itself: add `--reconnect` to your launch arguments (and optionally `--reconnect-delay=SECONDS`; the default is 60). The watchdog is for when the whole Lich process has stopped.
+
 > [!NOTE]
 > The startup race window is small; with a 10-minute schedule it's very unlikely to trigger a duplicate launch. If you see duplicate launches in the log, that's the cause.
  
 ## The script
  
-Save this as `C:\Lich5\watchdog.ps1` (or wherever you prefer).
+Save this as `C:\Ruby4Lich5\Lich5\watchdog.ps1`, in your Lich5 folder (or wherever you prefer).
  
 ```powershell
 <#
@@ -53,11 +56,11 @@ Save this as `C:\Lich5\watchdog.ps1` (or wherever you prefer).
  
 # ---- Config ----------------------------------------------------------------
 $CharacterName = 'Mycharname'
-$RubyExe       = 'C:\Ruby34-x64\bin\rubyw.exe'
-$LichDir       = 'C:\Lich5'
+$RubyExe       = 'C:\Ruby4Lich5\current\bin\rubyw.exe'
+$LichDir       = 'C:\Ruby4Lich5\Lich5'
 $LichScript    = 'lich.rbw'
 $LichArgs      = @('--login', $CharacterName, '--gemstone', '--wizard')
-$LogFile       = 'C:\Lich5\logs\watchdog.log'
+$LogFile       = 'C:\Ruby4Lich5\Lich5\logs\watchdog.log'
  
 $SessionFile   = Join-Path $env:TEMP "simutronics\sessions\$CharacterName.session"
 # ---------------------------------------------------------------------------
@@ -82,9 +85,9 @@ function Test-LichProcess {
     param([string]$Character)
  
     # Match rubyw.exe whose command line references lich AND --login <Character>.
-    # Case-insensitive; tolerates either "--login Name" or "--login=Name".
+    # Case-insensitive. Lich only accepts "--login Name" (not "--login=Name").
     $escaped = [regex]::Escape($Character)
-    $pattern = "(?i)lich.*--login[\s=]+$escaped\b"
+    $pattern = "(?i)lich.*--login\s+$escaped\b"
  
     $procs = Get-CimInstance Win32_Process -Filter "Name = 'rubyw.exe'" -ErrorAction SilentlyContinue |
              Where-Object { $_.CommandLine -and $_.CommandLine -match $pattern }
@@ -135,11 +138,11 @@ Edit the variables at the top of the script:
 | Variable | Description | Example |
 |---|---|---|
 | `$CharacterName` | Character name as it appears in `--login` | `'Mycharname'` |
-| `$RubyExe` | Full path to `rubyw.exe` | `'C:\Ruby34-x64\bin\rubyw.exe'` |
-| `$LichDir` | Lich install directory | `'C:\Lich5'` |
+| `$RubyExe` | Full path to `rubyw.exe`. Lich needs Ruby 4.0 or newer; `C:\Ruby4Lich5\current` always points at the Ruby that Ruby4Lich5 installed | `'C:\Ruby4Lich5\current\bin\rubyw.exe'` |
+| `$LichDir` | Your Lich5 folder (`C:\Ruby4Lich5\Lich5`, or `Desktop\Lich5` if you chose the Desktop when installing) | `'C:\Ruby4Lich5\Lich5'` |
 | `$LichScript` | Lich entry script | `'lich.rbw'` |
 | `$LichArgs` | Launch arguments (must match how you normally launch) | `@('--login', $CharacterName, '--gemstone', '--wizard')` |
-| `$LogFile` | Where to write watchdog activity | `'C:\Lich5\logs\watchdog.log'` |
+| `$LogFile` | Where to write watchdog activity | `'C:\Ruby4Lich5\Lich5\logs\watchdog.log'` |
  
 ### Verifying the regex matches your real launch
  
@@ -150,12 +153,13 @@ Get-CimInstance Win32_Process -Filter "Name = 'rubyw.exe'" |
   Select-Object ProcessId, CommandLine | Format-List
 ```
  
-Look at the actual `CommandLine`. The regex `(?i)lich.*--login[\s=]+<name>\b` expects something like:
+Look at the actual `CommandLine`. The regex `(?i)lich.*--login\s+<name>\b` expects something like:
  
 - ✅ `... lich.rbw --login Mycharname --gemstone --wizard`
-- ✅ `... lich.rbw --login=Mycharname ...`
 - ❌ `... rubyw.exe lich.rbw --login "Mycharname" ...` (quoted name won't match)
-If your real command quotes the name, change the pattern in `Test-LichProcess` from `--login[\s=]+$escaped\b` to `--login[\s=]+"?$escaped"?\b`.
+
+Lich only understands `--login Name` with a space; `--login=Name` is not recognised, so don't launch that way.
+If your real command quotes the name, change the pattern in `Test-LichProcess` from `--login\s+$escaped\b` to `--login\s+"?$escaped"?\b`.
  
 ## Task Scheduler setup
  
@@ -193,7 +197,7 @@ Click **New...** and configure:
 - **Program/script:** `powershell.exe`
 - **Add arguments:**
   ```
-  -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\Lich5\watchdog.ps1"
+  -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\Ruby4Lich5\Lich5\watchdog.ps1"
   ```
 - **Start in:** (leave blank — `Start-Process` uses `-WorkingDirectory` explicitly)
 Click **OK**.
@@ -215,10 +219,10 @@ Click **OK** to save the task. You may be prompted for your Windows password.
 Before trusting the schedule, verify all four scenarios behave correctly. Run the script manually each time with:
  
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Lich5\watchdog.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Ruby4Lich5\Lich5\watchdog.ps1"
 ```
  
-Then check `C:\Lich5\logs\watchdog.log` for the result.
+Then check `C:\Ruby4Lich5\Lich5\logs\watchdog.log` for the result.
  
 | # | Setup | Expected log line | Expected behavior |
 |:-:|---|---|---|
@@ -238,7 +242,7 @@ After creating the task, right-click it in Task Scheduler and choose **Run** to 
  
 <details>
 <summary><strong>Log file isn't being created</strong></summary>
-The script tries to create the log directory but the user account running the task needs write permission to the parent directory. If `C:\Lich5\logs\` doesn't appear, check permissions or change `$LogFile` to somewhere under your user profile (e.g., `"$env:USERPROFILE\lich-watchdog.log"`).
+The script tries to create the log directory but the user account running the task needs write permission to the parent directory. If the `logs` folder doesn't appear, check permissions or change `$LogFile` to somewhere under your user profile (e.g., `"$env:USERPROFILE\lich-watchdog.log"`).
  
 </details>
 <details>
