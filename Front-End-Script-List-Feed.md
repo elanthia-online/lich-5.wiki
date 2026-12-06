@@ -7,14 +7,14 @@ Lich keeps a front end told which scripts are running, with controls to pause, u
 | A client that | gets |
 |---|---|
 | has the `script_list` feed | one data element, `<lichScripts …/>`, for a front end that draws its own panel or buttons |
-| otherwise, when the user has turned on `;display scriptwindow` (off by default), on a front end with the `streams` capability (in the catalog: Wrayth/StormFront, Saga, Profanity) | a StormFront-style `scripts` stream window that Lich fills itself, with pause/unpause and kill links, shown with no change to the front end |
+| otherwise, when the user has turned on `;display scriptwindow` (off by default), on a front end with the `streams` capability (in the catalog: Wrayth/StormFront, Saga, Profanity, Genie) | a StormFront-style `scripts` stream window that Lich fills itself, with pause/unpause and kill links, shown with no change to the front end |
 | neither | nothing |
 
 Both forms are built from the same list at the same moments.
 
 ## Asking for the data element
 
-A client gets `script_list` by declaring it with the `SET_FRONTEND_CAPS` line (see [capability-declaration.md](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration)). Name the rewrite capabilities the client handles on the same line, so the line means the same thing to every Lich that reads it. Saga, for example, sends:
+A client gets `script_list` by declaring it with the `SET_FRONTEND_CAPS` line (see [Front-End Capability Declaration](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration)). Name the rewrite capabilities the client handles on the same line, so the line means the same thing to every Lich that reads it. A Saga build that adopted the feed, for example, would send:
 
 ```
 SET_FRONTEND_CAPS room_element game_links double_bold script_list
@@ -56,7 +56,7 @@ go2 (paused)  <d cmd=";unpause go2">unpause</d> <d cmd=";kill go2">kill</d>
 - `ifClosed=""` keeps the lines out of the main window while the window is closed; the user opens it from the front end's window list.
 - Wrayth shows a stream window the first time it sees its id; no attribute creates it closed. `location="right"` docks that first showing in the right panel, as the game does for its own optional windows (Bounties, Loot), instead of a floating window at the mouse. `resident="true"` makes Wrayth remember when the user closes it, so it stays closed in later sessions. Re-sending the tag on each update only refreshes the title and never reopens a closed window.
 - Names are XML-escaped (`&`, `<`, `>`, `"`).
-- ProfanityFE (which has `streams`) gets the window, but shows a stream only in a window its layout defines, so most layouts show nothing. A layout with a `scripts` window gets a new copy of the list on each change, because ProfanityFE applies `clearStream` only to the spell window.
+- ProfanityFE (which has `streams`) gets the window, but shows a stream only in a window its layout defines, so most layouts show nothing. A layout with a `scripts` window has it cleared and redrawn on each change in ProfanityFE v1.1.0 and later (ProfanityFE #322 applies `clearStream` to any stream's own window except main and the room streams); older builds apply `clearStream` only to the spell window, so they append a new copy of the list on each change.
 
 ## The data element (`script_list`)
 

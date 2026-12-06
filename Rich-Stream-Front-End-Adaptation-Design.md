@@ -3,7 +3,7 @@
 *Design written 2026-10-16 and updated the same day to the state of the open pull requests that implement it.*
 
 > [!IMPORTANT]
-> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). ProfanityFE #267 is merged to its `master` branch but has not been in a tagged ProfanityFE release yet. Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
+> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). #1858, also in v5.23.0, changed Lich's client string to `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML` and made Lich replace Saga's own `/P:SAGA` handshake too. ProfanityFE #258 to #267 are merged to its `main` branch and released in ProfanityFE v1.1.0 (2026-12-04). Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
 
 > **Original status (2026-10-16):** every lich-5 change below was an open PR, and so was the ProfanityFE change. Lich `main` since #1700
 > already *sent* the rich stream to several front ends, but did not yet adapt it for them (§2.1). Line numbers are from the branches read on
@@ -41,7 +41,7 @@ series (#258 to #267); Saga v0.10.4.
 2. **Every non-Saga front end breaks somewhere on the raw rich stream (§2):**
    - Genie4 and Frostbite lose the main-window room view and the compass. Their creature-from-bold script APIs break
      (`$monstercount`, `ROOM_MONSTERS_BOLD`), and Genie also leaks link text into the main window.
-   - Released ProfanityFE shows a jammed room line and a dark compass, and 14 of its 52 template gags miss linked lines.
+   - ProfanityFE before v1.1.0 shows a jammed room line and a dark compass, and 14 of its 52 template gags miss linked lines.
    - Warlock3 shows a blank compass and its `$monstercount` doubles.
    - Wizard/Avalon need the legacy room shape for Lich's `sf_to_wiz` conversion.
 3. **Four mechanical transforms undo all of it**, plus one opt-in filter for the game bug. Together they rebuild the legacy
@@ -137,13 +137,13 @@ series (#258 to #267); Saga v0.10.4.
 
 ### 2.1 Who receives what
 
-| Front end | `$frontend` | Handshake path | Stream on Lich `main` | With the open PRs (**not released**) |
+| Front end | `$frontend` | Handshake path | Stream on Lich `main` | Lich v5.23.0 and later |
 |---|---|---|---|---|
-| Saga | `saga` | its own Saga string, or Lich's | rich | rich, unchanged |
+| Saga | `saga` | Lich's (since #1858 Lich replaces Saga's own `/P:SAGA` string too) | rich | rich, unchanged |
 | Frostbite (`--frostbite`) | `frostbite` | Lich discards Frostbite's `/FE:STORMFRONT` line and sends its own (`lib/main/main.rb:772-783`) | **rich, no rewrite** | rich, rewritten to the legacy shape |
 | Wizard/Avalon | `wizard`/`avalon` (GSL) | Lich sends its own (`lib/main/main.rb:756-766`) | **rich, no rewrite** | rich, rewritten, then `sf_to_wiz` as before |
-| Mudlet | `mudlet` | Lich sends its own | **rich, no rewrite** | rich, rewritten unless capabilities are declared |
-| ProfanityFE (headless, `--without-frontend`) | `profanity` | Lich's own string (`lib/main/main.rb:703-725`); Profanity sends only `SET_FRONTEND_PID` | **rich, no rewrite** | rich, rewritten; unchanged with `--rich-stream` (ProfanityFE #267) |
+| Mudlet | from the launch flags (Lich detects Mudlet by its launcher command, not by `$frontend`) | Lich sends its own | **rich, no rewrite** | rich, rewritten unless capabilities are declared |
+| ProfanityFE (headless, `--without-frontend`) | `profanity` | Lich's own string (`lib/main/main.rb:703-725`); Profanity sends only `SET_FRONTEND_PID` | **rich, no rewrite** | rich, rewritten; unchanged with `--rich-stream` (ProfanityFE #267, v1.1.0) |
 | Genie as a detachable client | `genie` | Lich's own string | **rich, no rewrite** | rich, rewritten |
 | Genie via proxy | `genie` | forwards Genie's `FE:WRAYTH /VERSION:1.0.1.22 …` (`lib/main/main.rb:843-847`) | legacy | rich (#1724), rewritten |
 | Lichborne (default) | `stormfront` | forwards Genie's string | legacy | rich (#1724), rewritten |
@@ -156,14 +156,14 @@ Details per front end are on [Front-End Client Strings Through Lich](https://git
 
 Citations are file:line in each front end's repository. T1 to T5 are the transforms in §3.5.
 
-| Feature | Genie4 | Frostbite | ProfanityFE `main` | Warlock3 | Wizard/Avalon (`sf_to_wiz`) |
+| Feature | Genie4 | Frostbite | ProfanityFE before v1.1.0 | Warlock3 | Wizard/Avalon (`sf_to_wiz`) |
 |---|---|---|---|---|---|
-| **D1 `<room>` in main** | **Broken.** Unknown elements emit no text (`Core/Game.cs:2659-2686`); title, description, objects and exits are lost, and triggers on the title or `Obvious paths` never fire | **Broken.** Unknown top-level element dropped with its text (`xmlparserthread.cpp:128-142`) | **Broken.** One jammed line (`game_text_processor.rb:248`, `tag_handlers.rb:124-136`); LOOK leaves the room window on the last room; Locate goes to main. Native reader in the open series (ProfanityFE #259) | Cosmetic: one run-on line with no title highlight (`WraythProtocolHandler.kt:319-337`); `^Obvious` triggers fail [inf] | `translate_room` only knows the legacy shape (`lib/common/markup.rb:245-255`); title and description not highlighted [inf] |
+| **D1 `<room>` in main** | **Broken.** Unknown elements emit no text (`Core/Game.cs:2659-2686`); title, description, objects and exits are lost, and triggers on the title or `Obvious paths` never fire | **Broken.** Unknown top-level element dropped with its text (`xmlparserthread.cpp:128-142`) | **Broken.** One jammed line (`game_text_processor.rb:248`, `tag_handlers.rb:124-136`); LOOK leaves the room window on the last room; Locate goes to main. Native reader in ProfanityFE #259 (v1.1.0) | Cosmetic: one run-on line with no title highlight (`WraythProtocolHandler.kt:319-337`); `^Obvious` triggers fail [inf] | `translate_room` only knows the legacy shape (`lib/common/markup.rb:245-255`); title and description not highlighted [inf] |
 | Room window / variables | OK (components and subtitle, `Core/Game.cs:1410-1442`, `1682-1744`) | OK (components, `xmlparserthread.cpp:335-363`) | OK on moves (`room_assembler.rb:357-405`) | OK | n/a |
-| **D2 compass** | **Broken:** icon blank, `$north`…`$out` = 0 (`Core/Game.cs:2340-2507`) | **Broken:** compass and automapper, which hashes `<compass><dir>` (`xmlparserthread.cpp:238-251`, `gamedatacontainer.cpp:182-188`) | **Broken:** dark after every move (`tag_handlers.rb:275-281`). Compass from exits in ProfanityFE #263 | **Broken:** the empty compass blanks it every move (`CompassHandler.kt:7`) | OK [inf]: exits come from Lich's parser as GSL codes |
-| **D3 links** | **Broken:** `room objs`/`players` link text leaks into main; text inside nested `<preset>`/`<d>` printed twice (`Core/Game.cs:1704-1732`, `1636-1673`) | Cosmetic: `<a href="">`, not clickable, bold lost (`xmlparserthread.cpp:383-384`) | **Broken:** gags match the raw line (`line_filter.rb:68`), 14 of 52 template gags miss. Fixed in ProfanityFE #261 | OK: clickable via `_menu #id` (`AHandler.kt:14-29`); unknown whether DR answers `_menu` | OK: every tag stripped |
+| **D2 compass** | **Broken:** icon blank, `$north`…`$out` = 0 (`Core/Game.cs:2340-2507`) | **Broken:** compass and automapper, which hashes `<compass><dir>` (`xmlparserthread.cpp:238-251`, `gamedatacontainer.cpp:182-188`) | **Broken:** dark after every move (`tag_handlers.rb:275-281`). Compass from exits in ProfanityFE #263 (v1.1.0) | **Broken:** the empty compass blanks it every move (`CompassHandler.kt:7`) | OK [inf]: exits come from Lich's parser as GSL codes |
+| **D3 links** | **Broken:** `room objs`/`players` link text leaks into main; text inside nested `<preset>`/`<d>` printed twice (`Core/Game.cs:1704-1732`, `1636-1673`) | Cosmetic: `<a href="">`, not clickable, bold lost (`xmlparserthread.cpp:383-384`) | **Broken:** gags match the raw line (`line_filter.rb:68`), 14 of 52 template gags miss. Fixed in ProfanityFE #261 (v1.1.0) | OK: clickable via `_menu #id` (`AHandler.kt:14-29`); unknown whether DR answers `_menu` | OK: every tag stripped |
 | **D4 doubled bold** | **Broken:** `$monstercount` = 0, `$monsterlist` empty (regex `<pushBold />([^<]*)<popBold />`, `Core/Game.cs:2562-2618`) | **Broken:** `ROOM_MONSTERS_BOLD` gets a leading `<span class="bold">` (`gamedatacontainer.cpp:210-219`) [exec] | OK (bold stacks) | **Broken:** `$monstercount` counts 2 per creature (`WslMonsterCount.kt:10-18`) [inf] | Doubled GSL bold codes |
-| **D5 description off** | shows description | shows | **Broken**; workaround in ProfanityFE #266 | shows | shows |
+| **D5 description off** | shows description | shows | **Broken**; workaround in ProfanityFE #266 (v1.1.0) | shows | shows |
 | Handshake identity | `FE:WRAYTH /VERSION:1.0.1.22` (no leading `/`) | `/FE:STORMFRONT /VERSION:1.0.1.26` | none (`SET_FRONTEND_PID`) | `/FE:WRAYTH /VERSION:1.0.1.28` | n/a |
 
 - **Wrayth** is closed source, so there is no evidence. [inf] As Simutronics' reference client it renders GemStone
@@ -218,7 +218,8 @@ full legacy treatment by default.
 | `double_bold` | tolerates `<pushBold/><pushBold/>` | T4 | #1722 |
 
 **Catalog defaults:** only Saga has all three. Genie, Frostbite, Wrayth/StormFront (which is how Lichborne identifies),
-Profanity, Mudlet, Wizard/Avalon and unknown front ends have none. Profanity gets none because a released build and a
+Profanity, Wizard/Avalon and unknown front ends have none. Mudlet has no catalog entry of its own; it gets whatever its launch
+flags select, which has none of the three. Profanity gets none because a released build and a
 rich-stream build both resolve to `profanity`.
 
 **Where a client's set comes from (#1726)**, highest priority first:
@@ -228,8 +229,8 @@ rich-stream build both resolve to `profanity`.
    ```
    - It sits beside the existing `SET_FRONTEND_PID` intercept in `handle_detachable_client`; the primary client loop accepts it too.
    - The command is case-sensitive; names are not, and may be separated by spaces, tabs or commas. Unknown names are ignored and logged.
-   - A bare `SET_FRONTEND_CAPS` (or `SET_FRONTEND_CAPS none`) declares the empty set: the full legacy shape.
-   - A declaration **replaces** the catalog set (it does not add to it), and a later line replaces an earlier one, from the next server line.
+   - A bare `SET_FRONTEND_CAPS` declares the empty set: the full legacy shape. (`SET_FRONTEND_CAPS none` does the same, but logs `none` as an unknown name.)
+   - A declaration **replaces** the catalog set (it does not add to it), and a later line replaces an earlier one, from the next server line. Since v5.24.0 this works per category: a line replaces the rewrites only when it names a rewrite, and the feeds (`script_list`) only when it names a feed ([Front-End Capability Declaration](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration#feeds)).
    - **Lich sends no reply**, because any reply bytes would change the stream.
    - A Lich without #1726 forwards the line to the game as an unknown command, so clients must gate it.
 2. **`--frontend-caps=LIST`** (comma-separated, empty = empty set): for every client that has not declared.
@@ -256,7 +257,7 @@ rich-stream build both resolve to `profanity`.
 
 ### 3.5 The transforms
 
-Applied per capability set, in this order:
+Applied in this order. T5 runs once for every client, before the clients are grouped; T1 to T4 run once per capability set:
 
 | # | Transform | Runs when | PR (all merged; released in v5.23.0) | Evidence it yields legacy |
 |---|---|---|---|---|
@@ -286,8 +287,8 @@ Obvious exits: <d>north</d>, <d>west</d>, <d>northwest</d>.
 <compass><dir value="n"/><dir value="w"/><dir value="nw"/></compass>
 ```
 
-The one shape that still differs from real legacy: linked creatures in story, combat and assess text keep **single** bold,
-where legacy had them plain.
+Linked creatures in story, combat and assess text carry a **single** bold in the rich stream, where legacy had them plain. A set
+without `double_bold` loses that bold too (`Markup.strip_link_bold`, part of #1722), so those lines also match legacy.
 
 **Not hidden on purpose:** `<resource>`, `<nav>`, subtitles, percWindow, stow/`<container>` and `<crtrStatus>` (same in both
 dialects, §1.3); talk/thoughts routing (no legacy capture; front ends route unknown streams generically).
@@ -318,7 +319,7 @@ capability set, and nothing for Saga. Cheap `include?` checks skip most lines. T
 | 3 | T3 + T4 behind `game_links` / `double_bold` | [lich-5 #1722](https://github.com/elanthia-online/lich-5/pull/1722) | merged, released in v5.23.0 |
 | 4 + 5 | Per-client capability sets, `SET_FRONTEND_CAPS`, `--frontend-caps` | [lich-5 #1726](https://github.com/elanthia-online/lich-5/pull/1726) | merged, released in v5.23.0 |
 | 6 | T5 description-off filter, `;display descflag` | [lich-5 #1725](https://github.com/elanthia-online/lich-5/pull/1725) | merged, released in v5.23.0 |
-| 7 | ProfanityFE declares `room_element game_links double_bold` with `--rich-stream` | [ProfanityFE #267](https://github.com/elanthia-online/ProfanityFE/pull/267) | merged to `master`, no tagged release yet |
+| 7 | ProfanityFE declares `room_element game_links double_bold` with `--rich-stream` | [ProfanityFE #267](https://github.com/elanthia-online/ProfanityFE/pull/267) | merged to `main`, released in ProfanityFE v1.1.0 |
 | 8 | Proxy client-string rewrite, kill switch `--keep-fe-string` / `Lich.keep_fe_string` | [lich-5 #1724](https://github.com/elanthia-online/lich-5/pull/1724) | merged, released in v5.23.0 |
 
 **Stacking and merge order:**
@@ -351,7 +352,7 @@ removable.
   its GSL codes without the description. The `room desc` component is left alone, and scripts still see the description.
   Its starting state is unknown until the game sends one of the two replies.
 - **ProfanityFE needs no handshake change.** Profanity runs Lich `--without-frontend`, so it already receives the rich stream;
-  it only needs to declare what it reads (#267, off by default because no released Lich has #1726).
+  it only needs to declare what it reads (#267, `--rich-stream`, off by default; it was written before any released Lich had #1726).
 - **Declarations replace the catalog set** rather than adding to it, and **Lich sends no acknowledgement**. A client cannot
   detect whether its Lich honoured the line.
 - **The detach rule stays.** The primary client still gets no game output while a detachable is attached; #1726 did not
@@ -369,7 +370,7 @@ removable.
 | R1 | No legacy DR login, speech, thoughts, Locate or familiar-view capture (§1.4) | A rich-only shape there would leak through unhidden | One legacy session with login, `say`, ESP, Locate, PERC |
 | R2 | Wrayth's handling of `<room>` and doubled bold is unknown (closed source) | Catalog defaults for `stormfront` may be too strict or too loose | Manual test before #1724 moves Wrayth to rich |
 | R3 | Does DR answer `_menu #id` under the Saga identity? | Decides whether Warlock could declare `game_links`; until then it gets T3 (safe) | Live test |
-| R4 | Bare percWindow refresh / combat with no `pushStream` in one rich session | [inf] not a dialect difference in these logs; possibly a Lich repair step or a hook | Reproduce with `;logxml streams` |
+| R4 | Bare percWindow refresh / combat with no `pushStream` in one rich session | [inf] not a dialect difference in these logs; possibly a Lich repair step or a hook | Reproduce with `;log --xml streams` |
 | R5 | Exp components may carry links or doubled bold (maintainer: possible; 0 observed) | T3/T4 are context-free, so they cover exp anyway | none |
 | R6 | T5's starting state is unknown until the game sends a reply | Descriptions show until the first toggle | Accept |
 | R7 | Bypass paths (`respond`, XMLParser GSL writes, attach push) still use the global `$frontend` | Lich-originated text in mixed sessions is formatted for one front end (pre-existing) | Out of scope |

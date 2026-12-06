@@ -4,7 +4,7 @@
 (§1.5). Read it alongside your own captures; the server can change without notice.*
 
 > [!IMPORTANT]
-> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). ProfanityFE #267 is merged to its `master` branch but has not been in a tagged ProfanityFE release yet. Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
+> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). #1858, also in v5.23.0, changed Lich's client string to `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML` (DragonRealms now sends the rich stream only for that `/VERSION:`) and made Lich replace Saga's own `/P:SAGA` handshake too. ProfanityFE #258 to #267 are merged to its `main` branch and released in ProfanityFE v1.1.0 (2026-12-04). Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
 
 This guide is for developers of Genie, Frostbite, ProfanityFE, Lichborne, Warlock, Mudlet packages and similar clients who know the
 legacy Wrayth/StormFront XML. It describes what DragonRealms (DR) sends when the client identifies as **Saga**, which this guide
@@ -35,12 +35,13 @@ related dialect for a long time; §2.17 lists the differences.
 
 ## 0. TL;DR
 
-1. The rich stream is chosen by the **client string** sent right after the login key: `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML`.
-   Lich's main branch has sent this by default since 2026-10-15 for Wizard/Avalon, Frostbite, Mudlet and `--without-frontend`
-   (which includes headless ProfanityFE, Genie as a detachable client and Lichborne's Attach mode). Released Lich v5.22.0 still
-   sends the legacy string. **Open, unreleased** lich-5 PR #1724 would also replace the string of front ends that connect
-   through Lich's proxy with their own (Genie, Lichborne, Warlock, Wrayth). Other open PRs rewrite the rich stream back to the
-   legacy shape for front ends that don't declare support for it (§1.5).
+1. The rich stream is chosen by the **client string** sent right after the login key: `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML`
+   since late October 2026 (lich-5 #1858; on 2026-10-16 it was Saga's `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML`).
+   Lich v5.23.0 and later send it for Wizard/Avalon, Frostbite, Mudlet and `--without-frontend` (which includes headless
+   ProfanityFE, Genie as a detachable client and Lichborne's Attach mode), and, through #1724, in place of the string of front ends
+   that connect through Lich's proxy (Genie, Lichborne, Warlock, Wrayth, Saga), unless `--keep-fe-string` is set. Lich v5.22.0 and
+   earlier send the legacy string. Lich rewrites the rich stream back to the legacy shape for front ends that don't declare
+   support for it (§1.5).
 2. In the main window, a room view becomes **one line**: `<resource picture="0"/><room><name>…</name><description>…</description><exists>…</exists><players>…</players><exits>…</exits><extra></extra></room>`.
    It replaces the legacy `roomName` style line, the `roomDesc` preset line, the players line, the exits line and the `<compass>` line.
 3. The room **components** (`room desc/objs/players/exits/extra`) and the `<nav>`/`streamWindow` subtitle lines still come
@@ -70,24 +71,25 @@ After the login key line, the client sends one line naming itself. The server pi
 
 | Sender | Client string (line after the key) | Dialect it gets |
 |---|---|---|
-| Saga, and Lich main since #1700 (`Frontend::CLIENT_STRING`) | `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML` | rich (**Observed**) |
+| Lich v5.23.0 and later (`Frontend::CLIENT_STRING`, since #1858) | `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML` | rich (**Code**: #1858 and Lich's help text) |
+| Saga, and Lich main from #1700 to #1858 | `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML` | rich on 2026-10-16 (**Observed**); per #1858, DR no longer sends the rich stream for it |
 | Lich ≤ v5.22.0 default, and Lich main before #1700 | `/FE:WRAYTH /VERSION:1.0.1.28 /P:WIN_UNKNOWN /XML` | legacy (**Observed**) |
 | Genie 4 (hard-coded) | `FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML` (no leading `/`) | legacy (**Code**) |
 | Lichborne (hard-coded, to Lich and when connecting direct) | `FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML` (Genie's string, byte for byte) | legacy (**Code**) |
 | Frostbite (direct) | `<c>/FE:STORMFRONT /VERSION:1.0.1.26 /P:WIN_UNKNOWN /XML` | legacy (**Code**) |
 
-- `/FE:WRAYTH` and `/XML` are the same in both legacy and Saga strings. Only `/VERSION:` and `/P:` differ.
-- **Unverified:** whether the server keys on `/P:SAGA`, on the `saga-` version prefix, or on both. Lich's `--fe-version`
-  can send `/VERSION:<anything> /P:SAGA`. What the server does with such a mix has not been captured.
+- `/FE:WRAYTH`, `/VERSION:1.0.1.28` and `/XML` are the same in Lich's legacy and current strings. Only `/P:` differs.
+- Per #1858, DragonRealms sends the rich stream only for the exact string `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML`. Lich's
+  `--fe-version` can send `/VERSION:<anything> /P:SAGA`; Lich's help text warns that another `/VERSION:` may lose the rich stream.
 - After the client string, Lich also sends two `<c>` ready lines and `_injury 2`, `_flag Display Inventory Boxes 1`,
   `_flag Display Dialog Boxes 0` (**Code**). Nothing shows these are required for the rich stream.
 
 ### 1.2 Through Lich: which front end gets what
 
-Lich either sends its own client string or forwards the front end's. With open PR #1724 it would replace the front end's
-string instead of forwarding it.
+Lich either sends its own client string or forwards the front end's. Since #1724 (v5.23.0) it replaces the front end's
+string instead of forwarding it, unless `--keep-fe-string` is set.
 
-| Front end and launch mode | Lich main (since #1700, 2026-10-15) | Lich v5.22.0 (released 2026-10-08) | Lich with the open PRs (#1708 stack, #1721, #1722, #1724; **not released**) |
+| Front end and launch mode | Lich main (since #1700, 2026-10-15) | Lich v5.22.0 (released 2026-10-08) | Lich v5.23.0 and later (#1708 stack, #1721, #1722, #1724) |
 |---|---|---|---|
 | Wizard / Avalon (GSL path) | rich: Lich discards the FE's string and sends its own | legacy | rich, rewritten to the legacy layout, then converted to GSL as before |
 | Frostbite with `--frostbite` (also Lichborne with its "Lich Frontend" set to `--frostbite`) | rich: Lich discards Frostbite's string and sends its own | legacy | rich, rewritten to the legacy shape |
@@ -96,15 +98,15 @@ string instead of forwarding it.
 | Genie, Lichborne (default), Warlock, Wrayth and any other front end connecting through Lich's proxy with its own handshake | legacy: Lich forwards the FE's own string | legacy | rich: #1724 replaces the FE's string with Lich's, then the stream is rewritten to the legacy shape |
 
 The first two columns are **Code** (lich-5 `lib/main/main.rb`, `lib/common/frontend.rb`). The ProfanityFE row is also
-**Observed**: a Profanity session's logs show the rich stream. The last column is **Code** read on the open PR branches. For
+**Observed**: a Profanity session's logs show the rich stream. The last column is **Code** read on the PR branches, which were released in v5.23.0. For
 Lichborne the #1724 handshake replacement and the stream rewrite were also run against the PR code (§1.6). "Rewritten to the
 legacy shape" means all of §1.5's rewrites: `<room>` to legacy lines plus a `<compass>` line, links stripped, bold collapsed.
 
-- **Front ends that cannot parse `<room>` lose the room text in the main window.** Lich main passes `<room>` through
-  unchanged. Open lich-5 PR #1708 would rewrite it to the legacy layout for front ends that don't declare a `room_element`
-  capability. #1708 alone would not add the `<compass>` line, and links and doubled bold would still pass through. Open PRs
-  #1721 and #1722 add those rewrites (§1.5). None of this is released, so handle both layouts whatever Lich you target.
-- Detachable clients all receive the stream that the primary session negotiated (**Code**). With open PR #1726, each client
+- **Front ends that cannot parse `<room>` lose the room text in the main window.** Lich before v5.23.0 passes `<room>` through
+  unchanged. Since v5.23.0, #1708 rewrites it to the legacy layout for front ends that don't declare a `room_element`
+  capability, #1721 adds the `<compass>` line, and #1722 strips links and doubled bold (§1.5). Older Lich releases are still in
+  use, so handle both layouts whatever Lich you target.
+- Detachable clients all receive the stream that the primary session negotiated (**Code**). Since #1726 (v5.23.0), each client
   connection can also declare which rewrites it needs (§1.5).
 
 ### 1.3 Telling the dialects apart from the stream
@@ -137,17 +139,17 @@ GemStone has sent the linked, doubled-bold dialect for a long time and does not 
 The GS captures were made under the Saga string, so a GS capture under the legacy string has not been examined.
 GemStone never sends `<room>`: the block is DR-only.
 
-### 1.5 What Lich does for front ends: open PRs (not yet released)
+### 1.5 What Lich does for front ends (since v5.23.0)
 
-**Since released in v5.23.0** (see the note at the top). As of 2026-10-16 none of these was merged or released. They are stacked: #1724 and #1726 each contain #1708's stack plus
-#1721 and #1722. All facts here are **Code**, read on the PR branches.
+All of these were merged on 2026-10-17 and released in v5.23.0. All facts here are **Code**, read on the PR branches and checked
+against lich-5 `main`.
 
 | PR | What it does for a front end | When it applies | Control |
 |---|---|---|---|
 | [#1708](https://github.com/elanthia-online/lich-5/pull/1708) | Rewrites each `<room>` block into the legacy lines: `roomName` style, `roomDesc` preset + objects, players, exits. Markup inside the parts is kept | the front end lacks `room_element` | declare `room_element` |
 | [#1721](https://github.com/elanthia-online/lich-5/pull/1721) | After a rewritten view of the character's **own** room, sends the legacy `<compass><dir value="…"/>…</compass>` line, built from the `<d>` exits (an exitless room gets an empty compass). A Locate view of another room gets none. Not for Wizard/Avalon, which take exits from GSL codes | the front end lacks `room_element` and isn't GSL | declare `room_element` |
 | [#1722](https://github.com/elanthia-online/lich-5/pull/1722) | Strips `<a exist="…" noun="…">` tags, keeping the text (a script's own `<a href>` stays), and collapses `<pushBold/><pushBold/>…<popBold/><popBold/>` to one pair. DragonRealms only: GemStone lines are left alone | the front end lacks `game_links` / `double_bold` | declare `game_links` / `double_bold` |
-| [#1724](https://github.com/elanthia-online/lich-5/pull/1724) | In proxy mode, replaces the front end's own handshake (a line matching an optional `<c>`, an optional `/`, `FE:<name> … /XML`) with Lich's client string (Saga, or the front end's catalog string), keeping the line ending. Forwards unchanged a handshake that already names `/P:SAGA`, any line that isn't a handshake, and Mudlet's. `$frontend` still comes from the launch flags, so capability lookups answer for the real front end | Genie, Lichborne, Warlock, Wrayth, Frostbite without `--frostbite`, any proxied XML front end | kill switch: `--keep-fe-string` for one launch, or `;e Lich.keep_fe_string = true` to keep it for every launch (`;e Lich.keep_fe_string = false` undoes it) |
+| [#1724](https://github.com/elanthia-online/lich-5/pull/1724) | In proxy mode, replaces the front end's own handshake (a line matching an optional `<c>`, an optional `/`, `FE:<name> … /XML`) with Lich's client string (`/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML`; no built-in catalog entry sets its own `:client_string`), keeping the line ending. Since #1858 Saga's own `/P:SAGA` handshake is replaced too. Forwards unchanged any line that isn't a handshake, and Mudlet's. `$frontend` still comes from the launch flags, so capability lookups answer for the real front end | Genie, Lichborne, Warlock, Wrayth, Frostbite without `--frostbite`, any proxied XML front end | kill switch: `--keep-fe-string` for one launch, or `;e Lich.keep_fe_string = true` to keep it for every launch (`;e Lich.keep_fe_string = false` undoes it) |
 | [#1725](https://github.com/elanthia-online/lich-5/pull/1725) | Works around the FLAG DESCRIPTION bug (§2.14): while the game's last answer said descriptions are off, empties the `<description>` of each block for the character's own room. The legacy rewrite then sends the legacy description-off line. A Locate view keeps its description; the `room desc` component is left alone; scripts and Lich's parser still see the description | opt-in, DR only | `;display descflag` (toggle) |
 | [#1726](https://github.com/elanthia-online/lich-5/pull/1726) | Lets each client connection declare the rewrites it handles, so a rich client and a legacy client can share one session ([Front-End Capability Declaration](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration)) | always | the `SET_FRONTEND_CAPS` line, or `--frontend-caps=LIST` |
 
@@ -157,9 +159,10 @@ SET_FRONTEND_CAPS room_element game_links double_bold
 ```
 - The command name is case-sensitive and must start the line. Names follow, separated by spaces, tabs or commas, in any case.
   Unknown names are ignored and logged.
-- A bare `SET_FRONTEND_CAPS` (or `SET_FRONTEND_CAPS none`) declares the empty set, which means every rewrite and the full legacy shape.
+- A bare `SET_FRONTEND_CAPS` declares the empty set, which means every rewrite and the full legacy shape.
 - Lich consumes the line and sends no reply. It never reaches the game, scripts or upstream hooks. A later line replaces the
-  earlier one and takes effect from the next server line.
+  earlier one and takes effect from the next server line. Since v5.24.0 the replacement is per category: a line replaces the
+  rewrites only when it names a rewrite, and the feeds only when it names a feed ([Front-End Capability Declaration](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration#feeds)).
 - Send it as early as possible: on a detachable connection straight after connecting, on the primary connection after the key
   and client string.
 - **Precedence**, per client: its own declaration, then the session's `--frontend-caps=LIST` (comma-separated, empty = empty
@@ -184,9 +187,9 @@ Lichborne is an Electron/TypeScript DR client (`elanthia-online/Lichborne`; chec
   Lich knows Lichborne as the `stormfront` (Wrayth) front end. Lichborne sends no `SET_FRONTEND_*` line. Its "Lich Frontend"
   setting can also pick `--genie`, `--frostbite`, `--wizard` or `--avalon`. Of those, `--frostbite` takes Lich's Frostbite
   path and so already gets the rich stream on Lich main.
-- **Which stream:** see the §1.2 rows. On Lich main the default mode gets legacy, while the `--frostbite` choice and Attach get the
-  raw rich stream. With the open PRs every mode gets the rich stream rewritten to the legacy shape, except Attach to a `--saga`
-  headless Lich.
+- **Which stream:** see the §1.2 rows. On Lich main before v5.23.0 the default mode gets legacy, while the `--frostbite` choice and
+  Attach get the raw rich stream. On v5.23.0 and later every mode gets the rich stream rewritten to the legacy shape, except
+  Attach to a `--saga` headless Lich.
 - **On the raw rich stream** (what breaks):
   - `<room>` has no handler, so its parts' text runs together into one unstyled main-window line (nothing is lost, but there is
     no `roomName`/`roomDesc` styling).
@@ -194,9 +197,9 @@ Lichborne is an Electron/TypeScript DR client (`elanthia-online/Lichborne`; chec
   - Doubled bold around a link becomes two bold text runs (`a `, then the name). The Living Tableau then counts a phantom creature
     named "a" per creature, and the `crtrStatus` name pairing (it needs one bold run per creature) drops the names.
   - `<a exist>` without `href` renders as plain text, which is harmless.
-- **On the legacy rewrite** (the open PRs; the PR code was run on sample lines and gives the legacy layout byte for byte), Lichborne
-  parses as it does legacy today. Two visible differences:
-  - Creature names are single-bold in story, combat and assess text (legacy has them plain).
+- **On the legacy rewrite** (v5.23.0 and later; the PR code was run on sample lines and gives the legacy layout byte for byte),
+  Lichborne parses as it does legacy today. The single bold around a linked creature in story, combat and assess text is removed
+  too, as legacy sends those names plain. One visible difference remains:
   - Room descriptions come back with `FLAG DESCRIPTION OFF` unless the player turns on `;display descflag` (#1725).
 - **Capabilities:** none to declare today. The catalog already gives `stormfront` the empty set, so the default mode needs no line.
   In Attach mode, a bare `SET_FRONTEND_CAPS` after connecting would keep the legacy shape even if the headless Lich is `--saga`.
@@ -386,7 +389,7 @@ Rich:    <pushBold/>A <a exist="100000004" noun="moradu">jeol moradu</a><popBold
   Clear the compass on `Obvious …: none.` If a `<d>` text isn't in the table, ignore it, don't crash.
   - **Unverified:** whether the legacy compass ever lists a direction the exits line doesn't (hidden exits, `(**)` rooms,
     rooms with the room window disabled). For automappers that hash the direction set, check against a paired capture.
-- **Behind Lich (open PR #1721, not released):** a front end without `room_element` gets this mapping done for it. Lich appends
+- **Behind Lich (#1721, released in v5.23.0):** a front end without `room_element` gets this mapping done for it. Lich appends
   the legacy `<compass>` line after its legacy rewrite of a view of the character's own room (§1.5).
 
 ### 2.8 Inventory and stow feeds
@@ -529,7 +532,7 @@ Rich DR (**Observed**, every rich login):
   when there are no objects. A description-on view with no objects ends `…</preset>  ` (two trailing spaces).
 - **Workaround:** track the two answer lines `You will no longer see room descriptions.` and `You will now see room descriptions.`
   yourself, and drop `<description>` (and `room desc`) while OFF. The game follows each answer (after a prompt) with a re-sent `<room>`.
-- **Behind Lich (open PR #1725, not released):** `;display descflag` makes Lich do this for the client. It tracks the same two answers and empties the
+- **Behind Lich (#1725, released in v5.23.0):** `;display descflag` makes Lich do this for the client. It tracks the same two answers and empties the
   description of blocks for the character's own room while OFF; the `room desc` component is left as sent (§1.5). It is opt-in and off by default.
 - **Remote views:** in the extra capture, a Moon Mage Locate cast with descriptions OFF returned the located room's
   `<room>` **with** its description. Decide for yourself whether your workaround should hide it (it is not the player's room).
@@ -585,8 +588,8 @@ the empty `<compass></compass>` inside `room exits`; `<preset id='whisper'>` ins
 
 ### 3.2 Never assume one dialect per session
 - Handle **both** room layouts at all times. A rich session sends component-only refreshes (observe), LOOK/Locate `<room>` lines with no `<nav>`,
-  and possibly the legacy layout if a proxy rewrites `<room>` (lich-5 #1708). With the open PRs in §1.5, that rewrite would be
-  the default for every front end behind Lich that doesn't declare `room_element`.
+  and possibly the legacy layout if a proxy rewrites `<room>` (lich-5 #1708). Since v5.23.0 (§1.5), that rewrite is the default
+  for every front end behind Lich that doesn't declare `room_element`.
 - Detect features one by one (links seen? `<room>` seen? `<dir>` seen?), never with one session-wide switch. lich-5 #1703 detects
   `links`, `room_element` and `stow_container_tag` separately, and clears them only at `<settingsInfo>`.
 - A character can relog under another client mid-day, and a proxy can reconnect. Reset feature detection at `<settingsInfo>`/login.
@@ -619,7 +622,7 @@ Consequences: creatures stay creature-coloured with links on. On GS, a `speech` 
 - Player ids are negative and creature/object ids positive. That is an observation, not a documented contract.
 
 ### 3.6 Logging and studying the stream
-- Lich `;logxml` without its `streams` option drops every line that starts with a push or pop, which makes refreshes look unpushed and
+- Lich `;log --xml` (formerly `;logxml`) without its `streams` option drops every line that starts with a push or pop, which makes refreshes look unpushed and
   streams look missing. Use `streams` when capturing.
 - Lich rewrites some lines in place before they reach you or the log: inline experience reformats `exp` components. Compare against the server, not just the log.
 - Line wraps in pasted DR output are front-end artifacts. The game sends each line unwrapped.
@@ -632,8 +635,8 @@ Consequences: creatures stay creature-coloured with links on. On GS, a `speech` 
 dialects:
   rich:
     game: DragonRealms
-    trigger_client_string: "/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML"   # line after the login key
-    trigger_token: unverified        # /P:SAGA vs /VERSION:saga-* not isolated
+    trigger_client_string: "/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML"   # line after the login key; Lich >= v5.23.0 (#1858)
+    trigger_note: "per #1858, DR needs exactly this string; /VERSION:saga-0.10.4 /P:SAGA got rich on 2026-10-16 but no longer does"
   legacy:
     game: DragonRealms
     client_strings: ["/FE:WRAYTH /VERSION:1.0.1.28 /P:WIN_UNKNOWN /XML", "FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML", "<c>/FE:STORMFRONT /VERSION:1.0.1.26 /P:WIN_UNKNOWN /XML"]
@@ -686,13 +689,13 @@ tags:
   roommeta:     {gs_only: true}
   radio:        {dr_rich_ids: [injrRadExt, scarRadExt, bothRadExt, injrRadInt, scarRadInt, bothRadInt], cmd: "_injury 0..5 -1", gs_ids: [injrRad, scarRad, bothRad]}
 entities: {seen: ["&gt;", "&lt;", "&quot; (attrs only)", "&apos; (attrs only)"], never: ["&amp;"], text_quotes: raw}
-lich_open_prs:                  # NOT released as of 2026-10-16; see §1.5
-  proxy_client_string: {pr: 1724, replaces: "front end's own '(<c>)?/?FE:<name> ... /XML' line with Lich's client string", forwards_unchanged: ["handshake already /P:SAGA", "non-handshake lines", "Mudlet"], kill_switch: ["--keep-fe-string", ";e Lich.keep_fe_string = true"]}
+lich_since_v5_23_0:             # all released in v5.23.0; see §1.5
+  proxy_client_string: {pr: 1724, replaces: "front end's own '(<c>)?/?FE:<name> ... /XML' line with Lich's client string", forwards_unchanged: ["non-handshake lines", "Mudlet"], replaces_saga_handshake: "since #1858", kill_switch: ["--keep-fe-string", ";e Lich.keep_fe_string = true"]}
   rewrites_for_clients_without_capability:
     room_element: {prs: [1708, 1721], gives: "legacy roomName/roomDesc/players/exits lines + <compass> line after a view of the character's own room"}
     game_links:   {pr: 1722, dr_only: true, gives: "link text without <a exist> tags (script <a href> kept)"}
     double_bold:  {pr: 1722, dr_only: true, gives: "one <pushBold/>...<popBold/> pair"}
-  capability_declaration: {pr: 1726, line: "SET_FRONTEND_CAPS room_element game_links double_bold", empty_set: "bare SET_FRONTEND_CAPS or 'none'", launch_flag: "--frontend-caps=LIST", precedence: [client declaration, --frontend-caps, catalog], catalog_with_all_three: [saga], old_lich: "forwards the line to the game as a command"}
+  capability_declaration: {pr: 1726, line: "SET_FRONTEND_CAPS room_element game_links double_bold", empty_set: "bare SET_FRONTEND_CAPS", replacement: "per category (rewrites, feeds) since v5.24.0", launch_flag: "--frontend-caps=LIST", precedence: [client declaration, --frontend-caps, catalog], catalog_with_all_three: [saga], old_lich: "forwards the line to the game as a command"}
   description_filter: {pr: 1725, opt_in: ";display descflag", scope: "own-room <description> while FLAG DESCRIPTION is OFF"}
 front_ends:
   lichborne: {client_string: "FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML", lich_frontend: stormfront, modes: [lich_proxy, direct, attach_headless], declares_capabilities: none, raw_rich_breaks: ["room block -> one unstyled run-on line", "compass empty", "phantom creature 'a' from doubled bold", "crtrStatus names unpaired"], legacy_rewrite: "parses as legacy"}
@@ -715,7 +718,7 @@ rules:
 
 | Item | Status |
 |---|---|
-| Which handshake token selects the rich stream (`/P:SAGA` vs `/VERSION:saga-…`) | Unverified |
+| Which handshake selects the rich stream | Per #1858 (late October 2026), only `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML`; Lich's help text warns another `/VERSION:` may lose it |
 | GS under a legacy client string | Unverified. The maintainer says GS doesn't switch |
 | Split `<room>` blocks | 0 observed in 53,663; treated as not occurring (logs authoritative) |
 | `<name>` without `[…]`, empty `<description>`, `<name>` with ShowRoomID OFF on the rich stream | Maintainer: possible (first two). Not observed |
@@ -729,24 +732,24 @@ rules:
 | Legacy compass vs exits for hidden or non-compass exits (automapper hash parity) | Unverified |
 | Mounts, servants/escorts, split `...wait N seconds` room components, ESP channels other than General | Unverified on the rich stream |
 | How Saga itself renders or uses `<a exist>` (menus, clicks) | Out of scope / unverified |
-| Whether the Saga identity needs `<c>` ready lines after the handshake on the proxy path, where Lich adds none and the front end may send none (Lichborne sends none; Genie sends two blank lines). Relevant to open PR #1724 | Unverified. Lich's own Saga paths send two `<c>` lines |
+| Whether the Saga identity needs `<c>` ready lines after the handshake on the proxy path, where Lich adds none and the front end may send none (Lichborne sends none; Genie sends two blank lines). Relevant to #1724 (v5.23.0) | Unverified. Lich's own Saga paths send two `<c>` lines |
 
 ---
 
-## Appendix: reference implementations (open PRs as of 2026-10-16)
+## Appendix: reference implementations (all merged and released; see below)
 
 - **lich-5** (elanthia-online/lich-5):
-  - #1700 sets the Saga client string (merged to main).
-  - #1701–#1713 parse both dialects. #1707 adds `<room>` parsing (`lib/common/room_block.rb` has the legacy-layout mapping),
+  - #1700 set the Saga client string; #1858 changed it to `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML`. Both are in v5.23.0.
+  - #1701–#1713 parse both dialects (merged 2026-10-17, released in v5.23.0). #1707 adds `<room>` parsing (`lib/common/room_block.rb` has the legacy-layout mapping),
     #1708 rewrites `<room>` for front ends without `room_element`, #1709 handles the stow/worn feeds, and #1704 holds the per-game subtitle deltas.
   - [lich-5 #2416](https://github.com/elanthia-online/lich-5/issues/2416) tracks open evidence items (E1–E12) and the parked fixes.
-  - What Lich sends front ends (all open, stacked on #1708; §1.5):
+  - What Lich sends front ends (merged 2026-10-17, released in v5.23.0; §1.5):
     - [#1721](https://github.com/elanthia-online/lich-5/pull/1721) legacy `<compass>` line after a rewritten room view;
     - [#1722](https://github.com/elanthia-online/lich-5/pull/1722) strips game links and collapses doubled bold (capabilities `game_links`, `double_bold`);
     - [#1724](https://github.com/elanthia-online/lich-5/pull/1724) replaces a proxied front end's client string (`--keep-fe-string` / `Lich.keep_fe_string`);
     - [#1725](https://github.com/elanthia-online/lich-5/pull/1725) opt-in FLAG DESCRIPTION filter (`;display descflag`);
     - [#1726](https://github.com/elanthia-online/lich-5/pull/1726) per-client `SET_FRONTEND_CAPS` and `--frontend-caps=` ([Front-End Capability Declaration](https://github.com/elanthia-online/lich-5/wiki/Front-End-Capability-Declaration)).
-- **ProfanityFE** (elanthia-online/ProfanityFE):
+- **ProfanityFE** (elanthia-online/ProfanityFE; all merged to `main` and released in ProfanityFE v1.1.0, with #267 `--rich-stream`):
   - #258 rich-stream fixtures;
   - #259 `<room>` block;
   - #260 bare spell refresh;

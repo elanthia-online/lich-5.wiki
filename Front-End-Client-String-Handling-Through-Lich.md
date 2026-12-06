@@ -3,7 +3,7 @@
 *Written 2026-10-16 from three studies of individual front ends, updated to the open lich-5 PRs of the same day.*
 
 > [!IMPORTANT]
-> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). ProfanityFE #267 is merged to its `master` branch but has not been in a tagged ProfanityFE release yet. Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
+> **Update 2026-11-17: these changes have shipped.** lich-5 #1708, #1721, #1722, #1724, #1725 and #1726 were merged on 2026-10-17 and released in **Lich v5.23.0** (2026-10-28). #1858, also in v5.23.0, changed Lich's client string to `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML`, because DragonRealms now sends the rich stream only for that `/VERSION:`; it also replaces Saga's own `/P:SAGA` handshake. ProfanityFE #267 is merged to its `main` branch and released in ProfanityFE v1.1.0 (2026-12-04). Where this page says "open PR", "not released" or "would", read it as v5.23.0 and later. Where it says "Lich `main`", that means `main` before those PRs merged, which matches v5.22.x. The study itself was not redone, so line numbers and other details may have drifted.
 
 > **Original status (2026-10-16):** lich-5 `main` behaviour was described as it was. Everything marked #1708, #1721, #1722, #1724, #1725 or #1726 was an
 > open PR at the time. Line numbers are from the code examined on 2026-10-16 and will drift.
@@ -12,9 +12,10 @@
 - [Rich Stream — Front-End Adaptation Design (Lich)](https://github.com/elanthia-online/lich-5/wiki/Rich-Stream-Front-End-Adaptation-Design): how Lich rewrites the rich stream for front ends that cannot take it, and the per-client capability model.
 - [DragonRealms Rich XML Stream — Front-End Developer & LLM Reference](https://github.com/elanthia-online/lich-5/wiki/DragonRealms-Rich-XML-Stream-Developer-Reference): the stream itself.
 
-DragonRealms picks the XML dialect from the **client string**, the line a front end sends right after the login key. Saga's
-string, `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML`, gets the **rich** stream; the older Wrayth/StormFront strings get the
-**legacy** stream. This page covers what each front end sends, what Lich does with that line, and what happens when the front
+DragonRealms picks the XML dialect from the **client string**, the line a front end sends right after the login key. Lich's
+string since v5.23.0 (#1858), `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML`, gets the **rich** stream; the older Wrayth/StormFront
+strings (`/P:WIN_UNKNOWN`) get the **legacy** stream. Saga's own `/VERSION:saga-0.10.4 /P:SAGA` string got the rich stream when
+this page was written; since late October 2026 DragonRealms needs `/VERSION:1.0.1.28` (#1858). This page covers what each front end sends, what Lich does with that line, and what happens when the front
 end ends up on the rich stream.
 
 **Evidence labels**
@@ -32,7 +33,7 @@ does was executed; it is traced from source (plus [sim] where noted).
 
 ## 1. Summary
 
-| Front end | Sends after the key | Lich `main` | Stream on `main` | With the open PRs (**not released**) | Capabilities to declare today |
+| Front end | Sends after the key | Lich `main` | Stream on `main` | Lich v5.23.0 and later | Capabilities to declare today |
 |---|---|---|---|---|---|
 | **Genie4** via proxy (Genie starts Lich, or Lich starts Genie) | `FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML` (no leading `/`, no `<c>`) | forwarded verbatim | legacy | #1724 replaces it with Lich's string → rich, rewritten to the legacy shape | none |
 | Genie4 as a detachable client | its handshake lines, but Lich has already handshaken | Lich sent its own string | **raw rich** | rich, rewritten | none |
@@ -64,14 +65,15 @@ In the `client_thread` in `lib/main/main.rb`:
 | Frostbite | `772-783` | `<c>` stripped from the key; client string read and thrown away; `send_handshake(CLIENT_STRING)` |
 | Everything else (Genie, Lichborne, Warlock, Wrayth, Frostbite without `--frostbite`, unknown) | `784-847` | Key forwarded, then the client string **forwarded verbatim** (`843-847`) |
 
-- Since #1700, `Frontend::CLIENT_STRING` is the Saga string (`lib/common/frontend.rb:515`). Before #1700 it was
+- Since #1858 (v5.23.0), `Frontend::CLIENT_STRING` is `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML` (`lib/common/frontend.rb:515`).
+  #1700 first made it the Saga string `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML`. Before #1700 it was
   `/FE:WRAYTH /VERSION:1.0.1.28 /P:WIN_UNKNOWN /XML`.
 - `send_handshake` also sends two `<c>` ready lines, `_injury 2`, `_flag Display Inventory Boxes 1` and
   `_flag Display Dialog Boxes 0`. The generic branch instead installs the `inventory_boxes_off` downstream hook.
 - Handshake lines go straight to `Game._puts`, not through `do_client` or `UpstreamHook`, so no script can rewrite them.
 - `$frontend` comes from the launch arguments (or `FRONTEND=` launch data), never from the front end's string.
 
-### 2.2 With #1724 (open PR, not released)
+### 2.2 With #1724 (released in v5.23.0)
 
 `Frontend.proxy_handshake(line, version:, keep:, frontend:)` in `lib/common/frontend.rb`, called in the generic branch before
 the `$_CLIENTBUFFER_` push and `Game._puts`:
@@ -80,7 +82,8 @@ the `$_CLIENTBUFFER_` push and `Game._puts`:
   the same builder `--without-frontend` uses, so `--fe-version` and a catalog `:client_string` apply.
 - The front end's `<c>` prefix and line ending (`\n` or `\r\n`) are kept.
 - **Forwarded unchanged:** any line that is not a handshake (a key, a ready line, `SET_FRONTEND_PID`, a string without `/XML`);
-  a handshake already carrying `/P:SAGA` (Saga in Lich mode keeps its real version); Mudlet's lines.
+  Mudlet's lines. Saga's own `/P:SAGA` handshake was also forwarded until #1858; since then it is replaced like any other, because
+  DragonRealms needs Lich's `/VERSION:`.
 - `$frontend` is untouched, so capability lookups still answer for the real front end and it gets the rewrites.
 - The replacement is logged; the key line never is.
 - The GSL, Frostbite and detachable paths are unchanged.
@@ -88,16 +91,16 @@ the `$_CLIENTBUFFER_` push and `Game._puts`:
   (stored in `lich_settings`; `= false` undoes it). Either forwards the front end's own string, so the session gets legacy again.
 - Both games: GemStone's stream is the same under either identity, so the rewrite changes nothing there.
 
-Recorded by the PR against a fake game server [exec]:
+Recorded by the PR against a fake game server [exec], with the replacement string updated for #1858:
 
 | Front end (flags) | Before | With #1724 |
 |---|---|---|
-| Genie (`--genie`) | `FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML\n` | `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML\n` |
+| Genie (`--genie`) | `FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML\n` | `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML\n` |
 | Genie + `--fe-version=genie-4.5` | n/a | `/FE:WRAYTH /VERSION:genie-4.5 /P:SAGA /XML\n` |
 | Genie + `--keep-fe-string` | n/a | unchanged |
-| Frostbite, no `--frostbite` | `<c>/FE:STORMFRONT /VERSION:1.0.1.26 /P:WIN_UNKNOWN /XML\r\n` | `<c>/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML\r\n` |
-| Warlock3 (no frontend flag) | `/FE:WRAYTH /VERSION:1.0.1.28 /P:WIN_UNKNOWN /XML\n` | `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML\n` |
-| Saga (`--saga`) | n/a | its own string, unchanged |
+| Frostbite, no `--frostbite` | `<c>/FE:STORMFRONT /VERSION:1.0.1.26 /P:WIN_UNKNOWN /XML\r\n` | `<c>/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML\r\n` |
+| Warlock3 (no frontend flag) | `/FE:WRAYTH /VERSION:1.0.1.28 /P:WIN_UNKNOWN /XML\n` | `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML\n` |
+| Saga (`--saga`) | n/a | replaced with Lich's since #1858 (`--keep-fe-string` forwards its own) |
 
 ---
 
@@ -253,7 +256,7 @@ Lichborne is an Electron/TypeScript DragonRealms client (`elanthia-online/Lichbo
 
 ### 5.2 Which Lich path handles it
 
-| Lichborne mode | `$frontend` | Handshake branch | Lich `main` | With the open PRs (**not released**) |
+| Lichborne mode | `$frontend` | Handshake branch | Lich `main` | Lich v5.23.0 and later |
 |---|---|---|---|---|
 | Lich `--stormfront` (default) | `stormfront` (catalog `wrayth.rb`: `xml streams mono room_window`) | generic, forwarded verbatim | **legacy** | rich, rewritten to legacy |
 | Lich `--genie` | `genie` | generic | legacy | rich, rewritten |
@@ -262,16 +265,17 @@ Lichborne is an Electron/TypeScript DragonRealms client (`elanthia-online/Lichbo
 | Attach | `profanity` for a plain `--headless` session; `saga` with `--saga` | none (Lich sent its own) | **raw rich** (released v5.22.0 sent legacy) | rewritten for a default headless session; **raw rich** if the Lich is `--saga` |
 
 **#1724 on Lichborne's line [exec, run against the PR's `lib/`]:**
-- `FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML\n` → `/FE:WRAYTH /VERSION:saga-0.10.4 /P:SAGA /XML\n`; the `\r\n` form keeps `\r\n`.
+- `FE:WRAYTH /VERSION:1.0.1.22 /P:WIN_UNKNOWN /XML\n` → `/FE:WRAYTH /VERSION:1.0.1.28 /P:SAGA /XML\n` (the PR recorded `saga-0.10.4`, the string before #1858); the `\r\n` form keeps `\r\n`.
 - With `keep: true` it is forwarded unchanged. With a custom version, `/VERSION:<it> /P:SAGA`.
-- Not excluded: the only exclusions are `/P:SAGA` lines and Mudlet. `$frontend` stays `stormfront`.
+- Not excluded: since #1858 the only exclusion is Mudlet. `$frontend` stays `stormfront`.
 - **Kill switch reach:** `--keep-fe-string` is unreachable from Lichborne's UI. Only `;e Lich.keep_fe_string = true` works, and it
   applies to every front end on that Lich install.
 
 **What the stack sends Lichborne [exec]:** `stormfront` has none of the three capabilities, so the rich stream is rewritten to the
 legacy lines plus a compass line, links stripped and bold collapsed, matching the legacy fixture shape (example on the design page,
-§3.5). Remaining visible differences from legacy: creature names are single-bold in story, combat and assess text (legacy: plain),
-and descriptions come back with `FLAG DESCRIPTION OFF` unless the player turns on `;display descflag` (#1725).
+§3.5). The single bold around a linked creature in story, combat and assess text is removed too, as legacy sends those names
+plain. The remaining visible difference from legacy: descriptions come back with `FLAG DESCRIPTION OFF` unless the player turns
+on `;display descflag` (#1725).
 
 ### 5.3 What breaks on the raw rich stream
 
@@ -285,7 +289,7 @@ unhandled tag becomes an `unknown` event that is dropped, but its inner text sti
 | L3 | Doubled bold + link in `room objs` | The Living Tableau treats each bold segment as a creature (`sceneExtract.ts:75-118`): bold segments `["a ", "jeol moradu"]` give **a phantom creature "a" per creature**, feeding arrive/depart diffs too [sim] | Fixed: one bold segment per creature |
 | L4 | `<crtrStatus exist>` paired with the objects | v0.20.2 pairs names with `crtrStatus` only when counts match (`:1145-1151`, `283-299`); doubled bold doubles the segment count, so **every creature loses its name** [code] | Pairs as in legacy |
 | L5 | `<a exist>` links | `case 'a'` sets a link only for `href`: link text renders as plain text. Harmless [code] | Stripped; identical |
-| L6 | Single bold on linked creatures in story/combat/assess | Renders bold | Same; a visible change from legacy. Assess parsing is case-insensitive and ids come from `<d cmd='look #id'>`, so it should still parse [inf] |
+| L6 | Single bold on linked creatures in story/combat/assess | Renders bold | Bold removed, as in legacy |
 | L7 | Stow / container tags | Captured and discarded; fine | Same |
 | L8 | percWindow delayed push | Spells panel can sit empty for a few lines (cosmetic) [inf] | Unchanged |
 | L9 | Combat pushes with links | Text only; fine | Links stripped |
@@ -308,8 +312,8 @@ unhandled tag becomes an `unknown` event that is dropped, but its inner text sti
 
 ### 5.5 Suggestions for Lichborne (none required for #1724)
 
-1. Attach mode on Lich `main` is already exposed to raw rich (L1 to L4). Until the stack ships, users can run `--headless` on a
-   released Lich, or the parser can learn the rich shapes.
+1. Attach mode on Lich `main` before v5.23.0 was exposed to raw rich (L1 to L4). Since v5.23.0 a default headless session gets the
+   legacy rewrite; a `--saga` headless Lich still sends raw rich, so the parser can learn the rich shapes or send item 4's line.
 2. Make the Tableau extractor and roster pairing join adjacent bold segments; that one change makes both robust to doubled bold.
 3. Optionally parse `<room>` and build the compass from `<exits>`, then declare `room_element`.
 4. In Attach mode, send a gated, empty `SET_FRONTEND_CAPS` after connecting.
@@ -330,8 +334,8 @@ unhandled tag becomes an `unknown` event that is dropped, but its inner text sti
 
 - **ProfanityFE** runs Lich `--without-frontend` with a detachable client and sends only `SET_FRONTEND_PID`, never a client
   string. Lich sends its own string, so Profanity users on Lich `main` **already get the rich stream** (raw, no rewrite). #1724 does
-  not apply. With the stack, Profanity gets the legacy rewrite unless it declares capabilities: ProfanityFE #267 (open PR, not
-  released) adds `--rich-stream`, which sends `SET_FRONTEND_CAPS room_element game_links double_bold` after the PID line. Without a
+  not apply. With the stack, Profanity gets the legacy rewrite unless it declares capabilities: ProfanityFE #267 (released in
+  ProfanityFE v1.1.0) adds `--rich-stream`, off by default, which sends `SET_FRONTEND_CAPS room_element game_links double_bold` after the PID line. Without a
   client change, Lich's `--frontend-caps=room_element,game_links,double_bold` does the same. See the design page §2 and §4.
 - **Wizard / Avalon** (GSL branch) and **Mudlet** get Lich's own string: their client string is read and replaced (Wizard/Avalon), or
   Lich handshakes for them (Mudlet). #1724 forwards Mudlet's lines unchanged. Wizard/Avalon ignore capability declarations.
@@ -350,6 +354,7 @@ unhandled tag becomes an `unknown` event that is dropped, but its inner text sti
 - **Settings record per identity:** whether the server keeps a separate stored client-settings record for the Saga identity
   (`<settingsInfo client=…>` reports the stored record, not the handshake) [unverified].
 - **Ready lines** after a replaced handshake (§5.6) [unverified].
-- **What the server does with a mixed string** such as `/VERSION:genie-4.5 /P:SAGA` from `--fe-version` [unverified].
+- **What the server does with a mixed string** such as `/VERSION:genie-4.5 /P:SAGA` from `--fe-version`: Lich's help text (since
+  #1858) warns that DragonRealms currently needs `/VERSION:1.0.1.28` for its full XML stream and another value may lose it.
 - **Scripts that read the raw stream** (`want_downstream_xml`, downstream hooks) see the rich shapes for these sessions once they move
   to rich, as headless users already do. That is fixed in the scripts, not hidden.
