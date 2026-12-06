@@ -2,6 +2,8 @@
 
 > *Moved from lich-5 `docs/connection/websocket-shim-probe-findings.md` on 2026-11-17 (lich-5 `main` at `ef9059e`). The code is authoritative; if this page and the code disagree, the code wins and this page needs an update.*
 
+> *Probed: 2026-09-20 through 2026-10-03 (lich-5 #1664, merged 2026-10-03). Server behavior below has not been re-checked since; the code references were re-checked against lich-5 v5.25.1 on 2026-12-06.*
+
 Live-verified writeup of what the [GenieClient/Genie5#356](https://github.com/GenieClient/Genie5/issues/356)
 phase-2 WebSocket game transport actually needs to connect, gathered while validating
 `Lich::Common::GameTransport`'s `WEBSOCKET` mode. Two sources, in order of how they were used:
@@ -184,10 +186,12 @@ play, and clean shutdown) from "Not yet confirmed" below.
 Once the transport itself was confirmed working end-to-end for both game families (above),
 `GameTransport`'s `DIRECT` mode was updated to automatically retry over `WEBSOCKET` on a
 connectivity-class failure -- the actual "firewall silently drops the game port, 443 is still open"
-scenario this whole feature exists for. This mirrors `Authenticator.authenticate`'s EAccess ->
-WebLogin fallback from #1570 exactly: try the normal path first, fall back only on transport-level
-unreachability (not on errors the other transport would hit identically), log which one actually
-connected. Also required bounding `open_direct`'s TCP connect with an explicit timeout
+scenario this whole feature exists for. This follows the shape of `Authenticator.authenticate`'s
+EAccess -> WebLogin fallback from #1570: try the normal path first, fall back, log which one actually
+connected. `GameTransport` is stricter about when it falls back: only on transport-level
+unreachability (not on errors the other transport would hit identically). `Authenticator` falls back
+on any non-fatal error, after its retries (or after one attempt when the endpoint is unreachable).
+Also required bounding `open_direct`'s TCP connect with an explicit timeout
 (`Socket.tcp(..., connect_timeout: 10)` in place of a bare `TCPSocket.open`) -- a silently-blocked
 port otherwise hits the OS's default SYN-retry timeout (60s+ on Linux) before the fallback ever
 gets a chance to run, for the same reason `EAccess::CONNECT_TIMEOUT` exists.
@@ -279,7 +283,8 @@ left as pure speculation:
   127.0.0.1:443`, naming a host and port the user never typed, with the actual game-port failure
   visible only in an earlier `warn:` log line. Fixed: `open_direct` now catches the fallback's
   `ConnectionError` and re-raises one message naming both failures (`direct host:port unreachable
-  (...); WebSocket fallback also failed (...)`), with the original exception preserved as `.cause`.
+  (...); WebSocket fallback also failed (...)`), with the WebSocket error as
+  `.cause` (the direct-path error is further down the `.cause` chain, and named in the message).
 - **Module doc still claimed Lich's own handshake had never run over the transport,** left over
   from before pass 3 (above) confirmed exactly that. Corrected.
 - **`Frame::Reader#feed` discarded already-decoded messages when a later frame in the same call was

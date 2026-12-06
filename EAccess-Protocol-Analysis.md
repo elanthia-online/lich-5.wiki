@@ -2,6 +2,8 @@
 
 > *Moved from lich-5 `docs/connection/eaccess-protocol-analysis.md` on 2026-11-17 (lich-5 `main` at `ef9059e`). The code is authoritative; if this page and the code disagree, the code wins and this page needs an update.*
 
+> *Probed: around 2026-06-28 (lich-5 #1384, character generator support). Server responses below are point-in-time observations and have not been re-checked since.*
+
 ## Overview
 
 This document captures findings from systematic probing of the Simutronics EAccess authentication protocol at `eaccess.play.net:7910`. The protocol uses SSL/TLS over TCP with tab-delimited text commands. Each command is a single uppercase letter optionally followed by tab-separated arguments, terminated by a newline.
@@ -92,7 +94,7 @@ Possible tier values:
 
 `NEW_TO_GAME` is returned for game instances the account has never subscribed to. This is distinct from an error -- it indicates the game is recognized but the account lacks entitlement.
 
-**`NEW_TO_GAME` is the normal response for every unsubscribed instance, not a failure.** Probing a test account (subscribed only to DR/DRT) returned `NEW_TO_GAME` uniformly for `GS3`, `DRX`, `GSX`, `DRF`, and `GSF`. This matters for the character generator: a guard that treats only `NORMAL|PREMIUM|TRIAL|INTERNAL|FREE` as valid will abort on `F` before reaching `L`, blocking generator entry on every instance the account does not already hold -- which is precisely the case the generator exists to serve. `NEW_TO_GAME` must be tolerated on the generator path. Whether creation is actually permitted is decided later, by the `G` tier and the `L` response (see below), not by `F`.
+**`NEW_TO_GAME` is the normal response for every unsubscribed instance, not a failure.** Probing a test account (subscribed only to DR/DRT) returned `NEW_TO_GAME` uniformly for `GS3`, `DRX`, `GSX`, `DRF`, and `GSF`. This matters for the character generator: a guard that treats only `NORMAL|PREMIUM|TRIAL|INTERNAL|FREE` as valid will abort on `F` before reaching `L`, blocking generator entry on every instance the account does not already hold -- which is precisely the case the generator exists to serve. Lich tolerates `NEW_TO_GAME` on the generator path. Whether creation is actually permitted is decided by the server; Lich acts only on the `L` response (see below). `G`'s tier is informational and Lich does not read it.
 
 ---
 
@@ -167,7 +169,7 @@ Returns the account's characters for the currently selected game. The four heade
 
 Premium DR accounts get 16 slots. GST (free) accounts get 100 slots.
 
-Character codes follow the format `W_{ACCOUNT}_{SLOT}` where SLOT is a zero-padded 3-digit number (e.g., `W002`, `W003`). Slot numbers are not necessarily sequential -- gaps indicate previously deleted characters.
+Character codes look like `W_{ACCOUNT}_{SLOT}` (e.g., `W_ACCT_W002` in the `D` probe below). The exact slot format is unconfirmed: this page recorded `W002`-style slots, while [Web Login Protocol Analysis](https://github.com/elanthia-online/lich-5/wiki/Web-Login-Protocol-Analysis) recorded `W_TESTACCOUNT_000`. Slot numbers are not necessarily sequential -- gaps indicate previously deleted characters.
 
 When an account has no characters on an instance, only the header is returned (e.g., `C\t0\t100\t0\t1`).
 
@@ -195,7 +197,7 @@ Selects a character and returns game server connection details. Observed respons
 
 **Character code `0` enters the character generator.** Sending `L\t0\tSTORM` bypasses character selection entirely and returns valid connection details that lead to the character creation flow on the game server. This works even when the account has no characters on the selected instance, and even when `F` returned `NEW_TO_GAME`, provided the account has a creation entitlement (a paid tier or a `TRIAL` grant; see the `G` command).
 
-**Generator entry can be refused: `L\tPROBLEM\t1`.** When the account has no entitlement to create on the instance (the `G` tier is `UNKNOWN`, e.g. unsubscribed Fallen/Shattered), `L\t0\tSTORM` returns `L\tPROBLEM\t1` instead of `L\tOK\t...`. Note this still begins with `L\t`, so a guard of the form `response =~ /^L\t/` accepts it and then parses a garbage launch payload (`{"l"=>nil, "problem"=>nil, "1"=>nil}`). The success guard must require `^L\tOK\t`, and `L\tPROBLEM` should be surfaced as a clear "account not entitled to create a character on this instance" error rather than crashing or launching with broken data.
+**Generator entry can be refused: `L\tPROBLEM\t1`.** When the account has no entitlement to create on the instance (the `G` tier is `UNKNOWN`, e.g. unsubscribed Fallen/Shattered), `L\t0\tSTORM` returns `L\tPROBLEM\t1` instead of `L\tOK\t...`. Note this still begins with `L\t`, so a guard of the form `response =~ /^L\t/` accepts it and then parses a garbage launch payload (`{"l"=>nil, "problem"=>nil, "1"=>nil}`). Lich requires `^L\tOK\t`. On the generator path, `L\tPROBLEM` raises `GENERATOR_NOT_AVAILABLE` ("account not entitled to create a character on this instance"), a fatal error that is not retried. On a normal login it fails the `l_response` stage (see [EAccess Failure Diagnostics](https://github.com/elanthia-online/lich-5/wiki/EAccess-Failure-Diagnostics)).
 
 ---
 

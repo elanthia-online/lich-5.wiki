@@ -2,6 +2,8 @@
 
 > *Moved from lich-5 `docs/connection/web-login-protocol-analysis.md` on 2026-11-17 (lich-5 `main` at `ef9059e`). The code is authoritative; if this page and the code disagree, the code wins and this page needs an update.*
 
+> *Probed: 2026-09 (lich-5 #1570, merged 2026-09-08). Server behavior below has not been re-checked since; the code references were re-checked against lich-5 v5.25.1 on 2026-12-06.*
+
 ## Overview
 
 This document captures findings from probing play.net's HTTPS web login flow (`www.play.net`),
@@ -10,7 +12,7 @@ unreachable. Captured via a live browser session (Playwright) against `https://w
 using a real test account, DragonRealms Prime and DragonRealms Prime Test instances.
 
 Unlike the EAccess protocol (tab-delimited text over a raw TLS socket, see
-[eaccess-protocol-analysis.md](https://github.com/elanthia-online/lich-5/wiki/EAccess-Protocol-Analysis)), this flow is a sequence of
+[EAccess Protocol Analysis](https://github.com/elanthia-online/lich-5/wiki/EAccess-Protocol-Analysis)), this flow is a sequence of
 ordinary HTTPS form POSTs / redirects (ASP.NET, `www.play.net`), authenticated by a session
 cookie set after login. It terminates in the same information the EAccess `L` command returns:
 a game server host, port, and one-time connection key.
@@ -140,8 +142,10 @@ page (the `return_okay_page` from step 1) as radio inputs, confirmed live:
 
 So resolving a `char_name` to the `charID` needed for step 2 means: `GET` the specific instance's
 character-selection page -- **not necessarily the family's generic `home.asp`** -- with the
-session cookie from step 1, then regex-scrape `id="(W_[^"]+)"` paired with the following
-`<label for="\1"><span[^>]*>([^<]+)</span>` for the display name. Confirmed the session cookie
+session cookie from step 1, then scan each `<label for="(W_...)"><span ...>Name</span>` for the
+display name (matched case-insensitively), and confirm the matching `id="W_..."` radio input is
+present in the page. (Before lich-5 #2488 this was one regex with a `\1` backreference from the
+`id` to the `label`; the backreference made the scan non-linear, so it was split.) Confirmed the session cookie
 from a single `login.asp` call is valid across both game families (DR and GS4) in the same
 browser session -- one login, both games' pages render correctly without re-posting credentials.
 
@@ -257,11 +261,13 @@ i.e. the game host runs a WebSocket-to-TCP shim at `wss://{host}/shim/{port}` fo
 which then speaks the same key-then-`/FE:` handshake a native Wrayth/Stormfront client sends over
 a raw TCP connection.
 
-**This shim is not needed for our fallback**, provided the game connection ports themselves
+**This shim is not needed for the login fallback**, provided the game connection ports themselves
 (11024, 11624, etc.) remain reachable and only `eaccess.play.net:7910` is blocked -- Lich's
-existing raw-socket game connection code should work unchanged once fed `GAMEHOST`/`GAMEPORT`/`KEY`
-obtained via this HTTPS path instead of via EAccess. The WS shim would only become relevant if a
-future fallback needs to tunnel the *game* connection itself over HTTPS too (out of scope here).
+existing raw-socket game connection code works unchanged once fed `GAMEHOST`/`GAMEPORT`/`KEY`
+obtained via this HTTPS path instead of via EAccess. Since lich-5 #1664, Lich can also carry the
+*game* connection over this shim: `--game-transport=websocket` selects it, and the default direct
+transport falls back to it automatically when the game port is unreachable. See
+[WebSocket Shim Probe Findings](https://github.com/elanthia-online/lich-5/wiki/WebSocket-Shim-Probe-Findings).
 
 ---
 
@@ -289,7 +295,8 @@ future fallback needs to tunnel the *game* connection itself over HTTPS too (out
 - Character-generator equivalent (EAccess's `charID=0` -> character generator entry) -- not
   probed. `goplay2.asp`'s `NEWCHARSUB=TRUE` flag looks adjacent but unconfirmed.
 - Cookie/session details (name, TTL, whether it's IP-pinned) -- not inspected; treated as opaque,
-  handled by any client that persists cookies across the 4-request chain.
+  handled by any client that persists cookies across the request chain (Lich makes six requests:
+  the sign-in page, `login.asp`, the character-list page, `goplay2.asp`, and two redirect hops).
 - Rate limiting / lockout behavior -- not tested (avoided repeated probing on the live site).
 
 ---
