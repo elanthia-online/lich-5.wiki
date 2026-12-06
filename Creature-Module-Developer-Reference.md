@@ -68,8 +68,9 @@ the `MapBase` convention used elsewhere in Lich:
 ┌─────────────────────────────────────────────────────────────────┐
 │  FACADE  (game-specific module)                                   │
 │  Lich::Gemstone::Creature      Lich::DragonRealms::Creature       │
-│  - thin module of self.* methods; the public API scripts call     │
-│  - delegates almost everything to the CreatureInstance class      │
+│  - extend Lich::Common::CreatureFacade; the public API scripts    │
+│    call. Shared self.* methods delegate to the CreatureInstance   │
+│    class (the facade names it via a private self.instance_class)  │
 │  - adds the game's feed entry points (GS: none; DR: sync,         │
 │    feed_assess) and game-specific stats                           │
 └───────────────────────────────┬───────────────────────────────────┘
@@ -81,7 +82,7 @@ the `MapBase` convention used elsewhere in Lich:
 │  - one object per live creature, keyed by server `exist` id       │
 │  - includes CreatureBase (gets class + instance methods)          │
 │  - defines new(id, noun, name), initialize_status_tracking call,  │
-│    valid_target?, created_at                                       │
+│    valid_target?                                                   │
 │  - GS adds: HP/injuries/UCS/templates. DR adds: assess backfill.  │
 └───────────────────────────────┬───────────────────────────────────┘
                                  │ include Lich::Common::CreatureBase
@@ -116,12 +117,16 @@ Key architectural facts:
 | Path | Layer | Game |
 |------|-------|------|
 | `lib/common/creature/creature_base.rb` | Base mixin | **Agnostic** |
+| `lib/common/creature/creature_facade.rb` | Shared facade methods (`Lich::Common::CreatureFacade`) | **Agnostic** |
 | `lib/dragonrealms/creature.rb` | Instance class + facade | **DR** |
 | `lib/gemstone/creature.rb` | Instance class + facade + bestiary | **GS** |
 | `lib/gemstone/creatures/*.rb` | Bestiary template data files | **GS** |
 | `lib/common/xmlparser.rb` | Feed plumbing (drives all of the above) | **Agnostic dispatcher, game-branched** |
+| `lib/common/xmlparser/game_delta.rb` | `XMLParserDelta` registry; default `apply_crtr_status` | **Agnostic** |
+| `lib/dragonrealms/xml_delta.rb` | DR `apply_crtr_status` (calls `Creature.sync`) | **DR** |
+| `lib/gemstone/xml_delta.rb` | GS `apply_crtr_status` (applies to known in-room creatures) | **GS** |
 | `lib/dragonrealms/drinfomon/drvariables.rb` | `DR_BALANCE_VALUES` (assess balance parsing) | **DR** |
-| `spec/lib/common/creature/creature_base_spec.rb` | Tests | Agnostic |
+| `spec/lib/common/creature/creature_base_spec.rb`, `spec/lib/common/creature/creature_facade_spec.rb` | Tests | Agnostic |
 | `spec/lib/dragonrealms/creature_spec.rb` | Tests | DR |
 | `spec/lib/gemstone/creature_spec.rb`, `spec/lib/gemstone/creature_data_integrity_spec.rb` | Tests | GS |
 
@@ -169,8 +174,11 @@ this contract, or the shared code raises at runtime:
 | Constructor `new(id, noun, name)` | Registry instantiates via this exact positional signature | `ClassMethods#register` |
 | Call `initialize_status_tracking` from `initialize` | Sets up `@status`, `@status_timestamps`, `@crtr_flags` | all `InstanceMethods` |
 | Expose `valid_target?` predicate | The game supplies its own attackability rule | `ClassMethods#targets` |
-| Expose `created_at` reader | Age-based eviction | `ClassMethods#cleanup_old` |
 | Expose `@name` / `@id` ivars | Debug headers only | `InstanceMethods#debug_header` |
+
+Age-based eviction no longer needs a host `created_at`: it uses the base
+`last_seen_at` reader, set by `initialize_status_tracking`, `touch_seen` and
+every `sync_crtr_status`. Both games still expose `created_at` for scripts.
 
 Both games satisfy this (see §5.2 and §6.1).
 
@@ -188,10 +196,13 @@ be auto-expired on a timer.
 STATUS_DURATIONS = {
   'breeze'      => 6,   'bind'      => 10,  'web'       => 8,
   'entangle'    => 10,  'hypnotism' => 12,  'calm'      => 15,
-  'mass_calm'   => 15,  'sleep'     => 8,
+  'mass_calm'   => 15,  'sleep'     => 8,   'roundtime' => 5,
+  'dazed'       => 10,
   # nil = has a reliable removal message, no timer:
-  'stunned' => nil, 'immobilized' => nil, 'prone' => nil, 'blind' => nil,
-  'sunburst' => nil, 'webbed' => nil, 'poisoned' => nil, 'hidden' => nil
+  'stunned' => nil, 'silenced' => nil, 'slowed' => nil, 'crippled' => nil,
+  'limb_favored' => nil, 'amputated' => nil, 'immobilized' => nil,
+  'prone' => nil, 'blind' => nil, 'sunburst' => nil, 'webbed' => nil,
+  'poisoned' => nil, 'hidden' => nil
 }.freeze
 ```
 
@@ -249,43 +260,53 @@ negated with a `not_` prefix (see §4.5).
 These become **class methods** on the including `CreatureInstance` (and are
 re-exposed through the facade). State is held in per-class ivars: `@instances`
 (the `id => instance` hash), `@current_room_ids` (the live room roster),
-`@max_size`, `@auto_register`.
+`@max_size`, `@auto_register`, `@cleanup_max_age`, plus `@previous_room_ids`
+(the roster of the room you just left).
 
 | Method | Signature | Returns | Notes |
 |--------|-----------|---------|-------|
-| `register` | `register(name, id, noun = nil)` | instance or `nil` | **Marks the id in-room first (always), then registers.** Room-marking happens on every call — even when auto-register is off — because the triggering feed event *is* proof of presence. Returns `nil` if auto-register is disabled or the registry is full after cleanup. |
+| `register` | `register(name, id, noun = nil)` | instance or `nil` | **Marks the id in-room first (always), then registers.** Room-marking happens on every call — even when auto-register is off — because the triggering feed event *is* proof of presence. Runs `housekeep`, then returns the existing instance (after `touch_seen`) if the id is known. Returns `nil` if auto-register is disabled, or if the registry is full and every entry is in the current room (see below). |
 | `mark_in_room` | `mark_in_room(id)` | `Boolean` | `true` if the id was newly added to the roster. |
-| `clear_room` | `clear_room` | void | Empties the room roster only. The persistent registry is untouched. |
+| `clear_room` | `clear_room` | void | Empties the room roster only (saving it as the previous room). The persistent registry is untouched. |
 | `current_room_ids` | `current_room_ids` | `Array<Integer>` | **Defensive copy** (`.dup`) of the roster — callers can mutate it freely. |
 | `[]` | `[](id)` | instance or `nil` | Lookup by id (`id.to_i`). |
+| `forget` | `forget(id)` | removed instance or `nil` | Drops one instance from the registry. |
 | `all` | `all` | `Array<instance>` | Every registered instance (not just in-room). |
 | `clear` | `clear` | void | Wipes instances **and** roster (session reset). |
-| `cleanup_old` | `cleanup_old(max_age_seconds = 600)` | `Integer` | Removes instances whose `created_at < now - max_age`. Returns count removed. **Positional arg** (see §6.4 caveat). |
-| `configure` | `configure(max_size: 1000, auto_register: true)` | void | **Every call resets omitted options to defaults.** Pass all options you mean to keep. |
+| `cleanup_old` | `cleanup_old(max_age_seconds = cleanup_max_age)` | `Integer` | Removes instances whose `last_seen_at` is older than `max_age_seconds`, except creatures in the current or previous room (`sheltered_ids`). Returns count removed. **Positional arg** (see §6.4 caveat). |
+| `housekeep` | `housekeep` | `Integer` | Runs `cleanup_old` at most once every `HOUSEKEEPING_INTERVAL` (60) seconds. Called by `register`. |
+| `configure` | `configure(max_size: 1000, auto_register: true, cleanup_max_age: 600)` | void | **Every call resets omitted options to defaults.** Pass all options you mean to keep. |
 | `auto_register?` | | `Boolean` | Default `true`. |
 | `max_size` | | `Integer` | Default `1000`. |
+| `cleanup_max_age` | | `Integer` | Default `600` seconds. |
 | `size` | | `Integer` | Current instance count. |
 | `full?` | | `Boolean` | `size >= max_size`. |
-| `targets` | `targets(*filters)` | `Array<instance>` | In-room creatures where `valid_target? && crtr_flag?(:hostile)`, then ANDed filters. |
+| `targets` | `targets(*filters)` | `Array<instance>` | In-room creatures where `valid_target?` and one of: `crtr_flag?(:hostile)`; `crtr_flag?(:sympathetic) && ever_hostile?`; or, before any `<crtrStatus>` has been seen for it, its id is in `GameObj.targets`. Then ANDed filters. |
 | `in_room` | `in_room(*filters)` | `Array<instance>` | All in-room creatures (no hostility/validity requirement), then ANDed filters. |
 | `debug_on` | `debug_on(level = :changes)` | the level | Sets global `$creature_debug`. |
 
-Private helpers: `apply_filters`, `known_flag?`, `instances`, `room_roster`.
+Private helpers: `unreported_target_ids`, `apply_filters`, `known_flag?`,
+`instances`, `room_roster`.
 
-**`register` capacity escalation.** When the registry is `full?`, `register`
-runs progressively more aggressive age-based cleanup before giving up:
+**`register` when the registry is full.** When the registry is `full?`,
+`register` calls `evict_stalest`: it drops the least-recently-seen instance
+that is not in the current room, preferring one that was not in the previous
+room either. Only when every registered creature is in the current room does
+it give up:
 
 ```ruby
-[7200, 6300, 5400, 4500, 3600, 2700, 1800, 900].each do |age_threshold|
-  cleanup_old(age_threshold)
-  break unless full?
+if full?
+  evict_stalest
+  if full?
+    warn_full_once   # logs a single Lich.log warning, only the first time
+    return nil
+  end
 end
-return nil if full?   # still full after every attempt → refuse to register
 ```
 
-So a creature can silently **fail to register** under sustained pressure. It
-still gets `mark_in_room`'d (presence tracked), but no instance is created, so
-it won't appear in `targets`/`in_room`.
+So a creature can **fail to register** only when the whole registry is the
+current room. It still gets `mark_in_room`'d (presence tracked), but no
+instance is created, so it won't appear in `targets`/`in_room`.
 
 ### 4.4 `InstanceMethods` — per-creature status tracking
 
@@ -294,18 +315,23 @@ Mixed into each instance. Drives the transient status (`@status` +
 
 | Method | Signature | Notes |
 |--------|-----------|-------|
-| `initialize_status_tracking` | | Initializes `@status = []`, `@status_timestamps = {}`, `@crtr_flags = {}`. **Host must call this from `initialize`.** |
-| `add_status` | `add_status(status, duration = nil)` | Normalizes to String (symbol or string OK). No-op if already present. Duration falls back to `STATUS_DURATIONS`; if a duration resolves, an expiry timestamp is stored, else the status has no auto-expiry. |
-| `remove_status` | `remove_status(status)` | Deletes the status and its timestamp. |
+| `initialize_status_tracking` | | Initializes `@status = []`, `@status_timestamps = {}`, `@crtr_flags = {}`, `@inferred_crtr_flags = {}`, `@ever_hostile = false`, `@health = nil`, `@max_health = nil`, `@last_seen_at = Time.now`. **Host must call this from `initialize`.** |
+| `add_status` | `add_status(status, duration = nil)` | Normalizes to a downcased String (symbol or string OK). If already present, only extends the expiry (when an explicit duration would end later). Otherwise the duration falls back to `STATUS_DURATIONS`; if a duration resolves, an expiry timestamp is stored, else the status has no auto-expiry. |
+| `remove_status` | `remove_status(status)` | Deletes the status and its timestamp. Removing `stunned` also clears a GS stun estimate. |
 | `cleanup_expired_statuses` | | Drops timed statuses past expiry. Called implicitly by the readers below. |
 | `has_status?` | `has_status?(status)` | Runs expiry cleanup first, then membership check. |
 | `statuses` | | Copy of currently-active statuses (after expiry). |
 | `sync_crtr_status` | `sync_crtr_status(attrs)` | **Full-snapshot reconciliation** from a `<crtrStatus>` tag (see below). |
-| `crtr_flag?` | `crtr_flag?(key)` | Classification flag, `Symbol`/`String` key. Always boolean (unseen → `false`, never `nil`). |
-| `flag_active?` | `flag_active?(key)` | `has_status?(key) || crtr_flag?(key)` — unifies both vocabularies for filtering. |
+| `crtr_flag?` | `crtr_flag?(key)` | Classification flag, `Symbol`/`String` key. Always boolean (unseen → `false`, never `nil`). Until a real `<crtrStatus>` has been seen, reads the inferred flags instead. |
+| `crtr_flags?` | | `true` once any `<crtrStatus>` has been applied. |
+| `infer_crtr_flags` | `infer_crtr_flags(flags)` | Stand-in flags used until a real `<crtrStatus>` arrives (GS uses `{ mount: true }` for a ridden mount). |
+| `ever_hostile?` | | Sticky: `true` once any snapshot reported `hostile`. Keeps a Sympathy'd creature in `targets`. |
+| `flag_active?` | `flag_active?(key)` | `has_status?(key) \|\| crtr_flag?(key)` — unifies both vocabularies for filtering. |
+| `health` / `max_health` | | Exact values from the latest `<crtrStatus>` (`Integer` or `nil`; see §6.8). |
+| `last_seen_at` / `touch_seen` | | When the feed last reported this creature / stamp it now. Drives registry eviction. |
 
-Private helpers: `debug_level` (`true` → `:changes`), `debug_header`,
-`debug_log`, `report_crtr_snapshot`.
+Private helpers: `strict_crtr_integer`, `debug_level` (`true` → `:changes`),
+`debug_header`, `debug_log`, `report_crtr_snapshot`.
 
 **`sync_crtr_status` is a full snapshot, not a delta.** A `<crtrStatus>` tag
 reports everything currently active. A **missing** known flag, or a flag set to
@@ -313,6 +339,9 @@ reports everything currently active. A **missing** known flag, or a flag set to
 
 ```ruby
 def sync_crtr_status(attrs)
+  touch_seen
+  @health = strict_crtr_integer(attrs['health'])         # nil when absent/malformed (§6.8)
+  @max_health = strict_crtr_integer(attrs['maxhealth'])
   CRTR_STATUS_FLAGS.each do |xml_name, status|
     if attrs[xml_name] == '1'      then add_status(status)
     elsif @status.include?(status) then remove_status(status)
@@ -321,6 +350,7 @@ def sync_crtr_status(attrs)
   CRTR_CLASSIFICATION_FLAGS.each do |xml_name, key|
     @crtr_flags[key] = (attrs[xml_name] == '1')
   end
+  @ever_hostile = true if @crtr_flags[:hostile]
   report_crtr_snapshot(attrs) if %i[all active].include?(debug_level)
 end
 ```
@@ -359,8 +389,11 @@ Both `targets(*filters)` and `in_room(*filters)` pass filters through
 - canonical statuses: `immobilized`, `webbed`, `sleeping`, `disoriented`,
   `stunned`, `rooted`, `calm`, `kneeling`, `prone`, `sitting`, `flying`,
   `hovering`, `hidden`
-- timer statuses: `breeze`, `bind`, `web`, `entangle`, `hypnotism`, `mass_calm`,
-  `sleep`, `blind`, `sunburst`, `poisoned`
+- message statuses (`STATUS_DURATIONS` keys), timed: `breeze`, `bind`, `web`,
+  `entangle`, `hypnotism`, `mass_calm`, `sleep`, `roundtime`, `dazed`
+- message statuses, untimed (cleared by a removal message): `silenced`,
+  `slowed`, `crippled`, `limb_favored`, `amputated`, `blind`, `sunburst`,
+  `poisoned`
 - classification keys (as strings): `hostile`, `disengaged`, `dead`,
   `sympathetic`, `ascended`, `inferior`, `ascension_boss`, `mini_boss`,
   `challenging`, `rider`, `mount`
@@ -384,17 +417,27 @@ across **three** streams:
    snapshot** of combat status + classification flags. Emitted automatically
    with room refreshes, but **name-less** and batched after the room-objs
    component closes. → drives `Creature.sync` (creates instances *id-first*).
-2. **room-objs bold text** (`<pushBold/>a jeol moradu<popBold/>`) — **names
-   only**, no `exist` id. Consumed for the *stream-order* name backfill (zip Nth
-   bold name to Nth crtrStatus id, at the next `<prompt>`, only when counts
-   match).
+2. **room-objs bold text.** It comes in two dialects, and the parser handles
+   both:
+   - **Unlinked** (`<pushBold/>a jeol moradu<popBold/>`) — **names only**, no
+     `exist` id. Consumed for the *stream-order* name backfill (zip Nth bold
+     name to Nth crtrStatus id, at the next `<prompt>`, only when counts match).
+     This capture runs only while no `<a exist=…>` link has been seen in the
+     session (`XMLData.stream_feature?(:links)` is false).
+   - **Linked** (`<pushBold/>a <a exist="…" noun="moradu">jeol moradu</a><popBold/>`,
+     the Saga-identity dialect) — id, name and server noun arrive together.
+     The parser calls `Creature.register(name, id, noun)` then
+     `apply_room_name(name, noun)`; the name keeps the article bolded before
+     the link. No stream-order pairing is needed.
 3. **the `assess` combat stream** (`<d cmd='look #NNN'>A jeol moradu</d> (1: …)
-   is behind you at melee range`) — **the only feed that ties an `exist` id to a
-   name**, plus assess number, relation, range, target. → drives
+   is behind you at melee range`) — ties an `exist` id to a name in either
+   dialect, plus assess number, relation, range, target. When the line carries
+   an `<a exist noun>` link, the entry also gets the server `:noun`. → drives
    `Creature.feed_assess` (authoritative name backfill + positional data).
 
-So a DR `CreatureInstance` is born id-first (flags, no name) from `<crtrStatus>`
-and gets its name/position/range **backfilled** later.
+So with unlinked room-objs a DR `CreatureInstance` is born id-first (flags, no
+name) from `<crtrStatus>` and gets its name/position/range **backfilled** later.
+With linked room-objs it is named at registration and assess adds position.
 
 ### 5.2 `CreatureInstance` (DR) attributes
 
@@ -405,7 +448,7 @@ and calls `initialize_status_tracking`.
 | Reader | Type | Source | Meaning |
 |--------|------|--------|---------|
 | `id` | Integer | crtrStatus | server `exist` id |
-| `noun` | String / nil | derived | trailing word of name, e.g. `"a jeol moradu"` → `"moradu"`; drop-in for `attack <noun>` |
+| `noun` | String / nil | link or derived | the server's `noun=` from an `<a exist noun>` link when one was given (stripped); otherwise the trailing word of name, e.g. `"a jeol moradu"` → `"moradu"`; drop-in for `attack <noun>` |
 | `name` | String / nil | room-objs or assess | display name (accessor: `attr_accessor`) |
 | `created_at` | Time | ctor | registration time |
 | `assess_number` | Integer / nil | assess | 1-based list number |
@@ -413,30 +456,32 @@ and calls `initialize_status_tracking`.
 | `assess_status` | String / nil | assess | raw parenthetical, e.g. `"cursed and solidly balanced"` |
 | `range` | Symbol / nil | assess | `:melee`, `:pole`, or `:missile` |
 | `target_id` | String / nil | assess | id of who this creature is engaging |
-| `target` | String / nil | assess | name of who it's engaging (`"you"`, `"Holdigor"`, `"a plague spawn"`) |
+| `target` | String / nil | assess | name of who it's engaging (`"you"`, a player's name, `"a plague spawn"`) |
 | `target_number` | Integer / nil | assess | engaged target's assess number |
 | `balance` | String / nil | assess | a `DR_BALANCE_VALUES` descriptor (`"solidly"`, `"off"`, …); nil until an assess with a balance phrase |
 | `conditions` | Array<String> | assess | assess-only afflictions crtrStatus does NOT carry (`["cursed"]`, `["friendly","cursed"]`); crtrStatus states live in `crtr_flag?`/`has_status?`, not here |
 | `enriched_at` | Time / nil | assess | when assess enrichment last landed; nil until first assess |
 
 Internal ivar `@name_from_assess` (bool) marks the assess-derived name as
-authoritative so a later room-objs backfill can't overwrite it.
+authoritative so a later unlinked room-objs backfill can't overwrite it.
+`@noun_from_server` records whether `noun` came from a link.
 
 ### 5.3 `CreatureInstance` (DR) methods
 
 | Method | Notes |
 |--------|-------|
-| `feed_assess(entry)` | Backfills from a parsed assess entry (`:name`, `:number`, `:status`, `:relation`, `:range`, `:target`, `:target_id`, `:target_number`). Downcases the assess-capitalized name to match room-objs vocabulary, re-derives `noun`, sets `@name_from_assess = true`, parses balance/conditions, stamps `enriched_at`. |
-| `apply_room_name(name)` | Applies a room-objs (stream-order) name + derives noun. **No-op** if `name` is nil or `@name_from_assess` is set (assess wins). |
+| `feed_assess(entry)` | Backfills from a parsed assess entry (`:name`, `:noun`, `:number`, `:status`, `:relation`, `:range`, `:target`, `:target_id`, `:target_number`). Downcases the assess-capitalized name to match room-objs vocabulary, takes `noun` from `:noun` when present (else derives it), sets `@name_from_assess = true`, parses balance/conditions, stamps `enriched_at`. |
+| `apply_room_name(name, noun = nil)` | Applies a room-objs name; `noun` is the server's link noun when there is one, else derived from the name. **No-op** if `name` is nil, or if the name came from assess and no server `noun` is given (assess wins over an unlinked name). |
+| `matches?(entry)` | Whether a setting entry (a noun or a full/partial name) names this creature. Leading `a`/`an`/`the`/`some` (`NAME_ARTICLE`) and case are ignored. Matches the server noun exactly (only when it came from a link), the whole name, or a multi-word phrase on word boundaries. A single word matches only as the server noun or the entire name. |
 | `valid_target?` | DR rule: `!crtr_flag?(:dead)`. DR has no UCS/appendage decoys to exclude. |
 | `enriched?` | `!@enriched_at.nil?` — whether any assess enrichment has landed. |
 | `off_balance?` | `true` if `balance` is worse than `"solidly"` in `DR_BALANCE_VALUES` order. `false` when balance unknown. |
 | `condition?(name)` | `@conditions.include?(name.to_s)`. |
 | `cursed?` | `condition?('cursed')`. |
 | `friendly?` | `condition?('friendly')` — **temporary empath manipulation**, NOT a permanent classification (see §5.5 / §11). |
-| `self.balance_pattern` | Lazily-built regex matching a `DR_BALANCE_VALUES` descriptor + `balanced?`/`imbalanced?`. Union ordered longest-first so `"somewhat off"` resolves before `"off"`. |
+| `self.balance_pattern` | Lazily-built regex matching a `DR_BALANCE_VALUES` descriptor + `balanced?`/`imbalanced?`. The union is in `DR_BALANCE_VALUES` order (worst → best). |
 | `parse_assess_status(status)` (private) | Splits the parenthetical into `[balance, conditions]`; drops any word present in `ALL_CRTR_FLAGS` (crtrStatus tracks those fresh). |
-| `derive_noun(name)` (private) | `name.scan(/[A-Za-z'-]+/).last` — trailing word, robust to trailing whitespace/punctuation. |
+| `derive_noun(name)` (private) | `name.scan(/[A-Za-z'-]+/).last` — trailing word, robust to trailing whitespace/punctuation. Used only when no server noun is known (`resolve_noun`). |
 
 `DR_BALANCE_VALUES` (from `lib/dragonrealms/drinfomon/drvariables.rb`), worst →
 best: `completely`, `hopelessly`, `extremely`, `very badly`, `badly`,
@@ -445,21 +490,22 @@ best: `completely`, `hopelessly`, `extremely`, `very badly`, `badly`,
 
 ### 5.4 `Creature` facade (DR)
 
-`module Lich::DragonRealms::Creature` — all `self.*`:
+`module Lich::DragonRealms::Creature` — `extend Lich::Common::CreatureFacade`
+for the shared methods, plus the two DR feed entry points:
 
 | Method | Delegates / does |
 |--------|------------------|
 | `sync(id, flags)` | **DR feed entry point.** `CreatureInstance.register(nil, id)` (id-first, name-less) then `sync_crtr_status(flags)`. Returns instance or nil. |
-| `feed_assess(entry)` | **DR feed entry point.** Registers by `entry[:id]` then calls the instance's `feed_assess`. Returns nil if no id. |
+| `feed_assess(entry)` | **DR feed entry point.** Registers by `entry[:id]` (with `entry[:name]`) then calls the instance's `feed_assess`. Returns nil if no id. |
 | `[](id)` | Lookup by id. |
 | `targets(*filters)` | Hostile attackable in-room. |
 | `in_room(*filters)` | All in-room. |
 | `clear_room` | Empty roster. |
-| `register(name, id, noun = nil)` | Manual registration. |
+| `register(name, id, noun = nil)` | Manual registration (also used by the parser for linked room-objs). |
 | `configure(**options)` | Registry config. |
 | `stats` | `{instances:, max_size:, auto_register:, cleanup_max_age:}` (**no `templates`** — DR has no bestiary). |
 | `clear` | Wipe instances + roster. |
-| `cleanup_old(max_age_seconds = 600)` | Age eviction (positional). |
+| `cleanup_old(max_age_seconds = cleanup_max_age)` | Age eviction (positional; default 600 unless reconfigured). |
 | `all` | Every instance. |
 | `debug_on(level = :changes)` | Sets `$creature_debug`. |
 
@@ -502,34 +548,40 @@ damage/injuries**, **UCS (Unarmed Combat System)** tracking, and the
 > **Critical:** much of the GS HP/injury/UCS state is *populated by the GemStone
 > Combat tracker* (`Lich::Gemstone::Combat::Tracker`), which parses combat text.
 > The creature module *stores* it; the tracker *fills* it. The tracker is **OFF
-> by default** — until you `Combat::Tracker.enable!`, `hp_percent`,
-> `injured_locations`, `fatal_crit?`, UCS values, and message-driven statuses
-> stay at their empty defaults (full HP, no wounds). See
+> by default** — until you `Combat::Tracker.enable!`, `injured_locations`,
+> `fatal_crit?`, UCS values, message-driven statuses and `damage_taken` stay at
+> their empty defaults. HP is the exception when the server sends exact
+> `health`/`maxhealth` in `<crtrStatus>` ([§6.8](#68-exact-health-from-crtrstatus)):
+> `current_hp`, `hp_percent` and `dead?` then work with the tracker off. See
 > [§6.5](#65-combattracker--the-gs-combat-analytics-layer) for the full tracker
 > reference and the per-field "needs tracker?" matrix.
 
 ### 6.1 `CreatureInstance` (GS) — HP, injuries, UCS
 
-> **Populated by the Combat tracker.** The HP/damage, injury, and UCS fields
+> **Populated by the Combat tracker.** The damage, injury, and UCS fields
 > below only carry meaningful values once `Combat::Tracker.enable!` has run
 > ([§6.5](#65-combattracker--the-gs-combat-analytics-layer)). With the tracker
-> off, `damage_taken` is `0` (so `hp_percent` reads 100 and `dead?` is always
-> false), `injuries` is empty, and UCS readers return `nil`. Identity,
-> `crtr_flag?`, XML `has_status?`, `valid_target?`, and `template` do **not**
-> need the tracker.
+> off, `damage_taken` is `0`, `injuries` is empty, and UCS readers return `nil`.
+> HP readers still use exact server health when the latest `<crtrStatus>`
+> carried it (§6.8); without it they read full HP and `dead?` stays false.
+> Identity, `crtr_flag?`, XML `has_status?`, `valid_target?`, and `template` do
+> **not** need the tracker.
 
 `class Lich::Gemstone::CreatureInstance; include Lich::Common::CreatureBase`.
 
-Accessors: `id, noun, name, status, injuries, health, max_health, damage_taken, created_at,
+Accessors: `id, noun, name, status, injuries, health, damage_taken, created_at,
 fatal_crit, status_timestamps, ucs_smote, ucs_updated` (`attr_accessor`), plus
 `ucs_position`, `ucs_tierup` (`attr_writer`, with custom readers that apply TTL).
+`max_health` is the base reader only (§4.4).
 
 Constants:
 
-- `BODY_PARTS` — 17 valid injury locations (`abdomen`, `back`, `chest`, `head`,
+- `BODY_PARTS` — 16 valid injury locations (`abdomen`, `back`, `chest`, `head`,
   `leftArm`, `leftEye`, … `rightLeg`).
 - `UCS_TTL = 120` — UCS data expires after 2 minutes.
 - `UCS_SMITE_TTL = 15` — smite (crimson mist) expires after 15 seconds.
+- `STUN_ROUND_SECONDS = 5` — seconds per stun round for stun estimates.
+- `COUP_INCAP_STATUSES` — `stunned immobilized webbed sleeping bound`.
 
 Templates:
 
@@ -553,17 +605,28 @@ HP / injuries / damage:
 
 | Method | Notes |
 |--------|-------|
-| `add_injury(body_part, amount = 1)` | Raises `ArgumentError` for a part not in `BODY_PARTS`. |
+| `add_injury(body_part, amount = 1)` | Raises `ArgumentError` for a part not in `BODY_PARTS`. No-op on an amputated part. |
 | `injured?(location, threshold = 1)` | |
 | `injured_locations(threshold = 1)` | |
+| `amputate!(body_part)` / `amputated?(body_part)` / `amputated_parts` | An amputated part is gone, not wounded: it takes no more injuries and stays gone. `amputate!` raises `ArgumentError` for a part not in `BODY_PARTS`. |
 | `add_damage(amount)` / `reset_damage` | |
 | `mark_fatal_crit!` / `fatal_crit?` | |
 | `max_hp` | Exact server `maxhealth` when usable (§6.8) → else template HP → else `Combat::Tracker.fallback_hp` (guarded) → else `400`. |
 | `current_hp` | Exact server `health` when usable (§6.8), else `max_hp - damage_taken`. Can be negative (overkill). |
-| `hp_percent` | Rounded to 0.1. Can be negative (overkill). |
-| `low_hp?(threshold = 25)` | |
+| `hp_percent` | Rounded to 0.1. Can be negative (overkill). `nil` if `max_hp` is not positive. |
+| `low_hp?(threshold = 25)` | `false` when `hp_percent` is nil. |
 | `dead?` | `current_hp <= 0` (HP-based, distinct from the crtrStatus `:dead` flag). |
-| `essential_data` | Hash snapshot of id/noun/name/status/injuries/health/damage/HP/template/UCS. |
+| `coup_eligible?(rank)` | Coup de Grace check at a trained rank: `current_hp` at or below `rank * 10`% of `max_hp` when incapacitated (`COUP_INCAP_STATUSES`), `rank * 5`% otherwise, capped at 200 HP. |
+| `essential_data` | Hash snapshot of id/noun/name/status/injuries/health/max_health/damage/HP/template/UCS/amputated/stun estimate. |
+
+Stun estimates (advisory, from the critical table; filled by the tracker):
+
+| Method | Notes |
+|--------|-------|
+| `add_stun_estimate(rounds, at: Time.now)` | Records `rounds * STUN_ROUND_SECONDS` of expected stun from `at`. Extends, never shortens, an existing estimate. |
+| `stun_rounds` | Estimated rounds, or `nil` once the estimate lapsed or the creature is no longer `stunned`. |
+| `stunned_for` | Estimated seconds of stun left (`Float`, `0.0` when none). Gate on `muckled?` / `has_status?('stunned')`; use this only to size the window. |
+| `clear_stun_estimate` | Drops the estimate. `remove_status('stunned')` calls it. |
 
 Predicates that combine base + GS state:
 
@@ -587,11 +650,25 @@ Predicates that combine base + GS state:
 Static, **ID-less** reference data (the GS "bestiary"). Loaded once from
 `lib/gemstone/creatures/*.rb`, keyed by normalized name.
 
-Readers: `name, url, picture, level, family, type, undead, otherclass, areas,
-bcs, max_hp, speed, height, size, attack_attributes, defense_attributes,
-treasure, messaging, special_other, abilities, alchemy`.
+Readers: `name, url, picture, level, family, type, undead, boss, boss_type,
+otherclass, areas, bcs, max_hp, speed, height, size, attack_attributes,
+defense_attributes, treasure, messaging, special_other, abilities, alchemy,
+equipment`. `boss_type` is `nil`, `"pack"`, `"miniboss"` or `"boss"`.
 Tri-state predicates (`true`/`false`/**`nil` = uncatalogued**): `has_blood?`,
-`has_bones?`, `muggable?`.
+`has_bones?`, `has_limbs?` (Limb Disruption has limbs to target),
+`witherable?` (Wither can affect it), `sympathy?` (Sympathy can affect it),
+`muggable?`, `sleepable?`.
+
+Where the creature lives (from the template's `areas` uid ranges):
+
+| Method | Notes |
+|--------|-------|
+| `uids` | Every game room uid it is found at, sorted. |
+| `found_at_uid?(uid)` | Whether one uid is in its ranges. |
+| `self.at_uid(uid)` | Templates found at a uid. |
+| `rooms` | Lich room ids for those uids (needs the mapdb; converted at call time with `Map.ids_from_uid`). |
+| `rooms_by_area` | `{area name => [Lich room ids]}`. |
+| `boundary_rooms` | Rooms bordering its rooms (`Map.boundary_rooms_for`). |
 
 Class methods:
 
@@ -612,40 +689,44 @@ All in `lib/gemstone/creature.rb`, all **GS-only**:
 
 - **`SpecialAbility`** — `name`, `note`.
 - **`Treasure`** — booleanized loot facts: `has_coins?`, `has_gems?`,
-  `has_boxes?`, `has_skin?`, `blunt_required?`, `to_h`.
+  `has_boxes?`, `has_skin?`, `has_armaments?`, `has_transmogs?`,
+  `blunt_required?`, `to_h`.
 - **`Messaging`** — arrival/flee/death/attack/etc. message templates with
   `{placeholder}` support; `display(field, subs)` and `match(field, str)`. Uses
-  `PLACEHOLDER_MAP` (Pronoun/pronoun/direction/weapon) and `PlaceholderTemplate`.
+  `PLACEHOLDER_MAP` (Pronoun/pronoun/Reflexive/reflexive/direction/weapon) and
+  `PlaceholderTemplate`.
 - **`DefenseAttributes`** — ASG + per-attack/per-CS TDs (`melee`, `ranged`,
   `bolt`, `udf`, and the `*_td` warding values), immunities, defensive
-  spells/abilities. Range strings like `"10..20"` are parsed to `Range`
+  spells/abilities, special defenses. Range strings like `"10..20"` are parsed to `Range`
   **without eval**.
 - **`PlaceholderTemplate`** — compiles message templates to display strings
   (`to_display`) or regexes (`to_regex`, cached) and matches (`match`).
 
 ### 6.4 `Creature` facade (GS)
 
-`module Lich::Gemstone::Creature` — same shared surface as DR
-(`[]`, `targets`, `in_room`, `clear_room`, `register`, `configure`, `clear`,
-`cleanup_old`, `all`, `debug_on`), plus GS extras:
+`module Lich::Gemstone::Creature` — `extend Lich::Common::CreatureFacade`, so the
+same shared surface as DR (`[]`, `targets`, `in_room`, `clear_room`, `register`,
+`configure`, `clear`, `cleanup_old`, `all`, `debug_on`), plus GS overrides:
 
 | Method | Notes |
 |--------|-------|
+| `register(name, id, noun = nil)` | If the id is already registered under a different name (the server recycled the `exist` id), `forget`s the old instance first, then registers. |
 | `stats` | `{instances:, templates:, max_size:, auto_register:, cleanup_max_age:}` — **includes `templates`** count (DR's does not). |
 
 `damage_report` / `print_damage_report` were removed (lich-5 #1717): they
 delegated to `CreatureInstance` methods that did not exist, so every call
 raised `NoMethodError`.
 
-`cleanup_old` is intentionally **positional** (`max_age_seconds = 600`) to match
-the base method and the positional call from `Combat::Tracker#cleanup_creatures`;
-a keyword-only signature previously raised `ArgumentError` on every scheduled
-cleanup (swallowed by the tracker's rescue), so registry cleanup silently never
-ran.
+`cleanup_old` is intentionally **positional**
+(`max_age_seconds = cleanup_max_age`) to match the base method. Pruning no
+longer lives in the tracker: the base `housekeep` runs it from `register` at
+most once every 60 seconds (§4.3).
 
 **GS has no feed entry points on the facade** (no `sync`/`feed_assess`) — GS
 creatures are registered directly by the XML parser's room-objs text path (see
-§7), which calls `Creature.register` + `sync_crtr_status`.
+§7), which calls `Creature.register` + `sync_crtr_status`. A standalone
+`<crtrStatus>` outside room objs for a creature already in the room roster is
+applied at once by `Lich::Gemstone::XMLDelta.apply_crtr_status`.
 
 ### 6.5 `Combat::Tracker` — the GS combat analytics layer
 
@@ -660,8 +741,9 @@ watches downstream combat text, resolves each attack/wound/effect to a creature
 by its exact `exist` id, and writes onto the **same** `CreatureInstance` objects
 `Creature.in_room`/`.targets` already return.
 
-**It is OFF by default.** Reading `hp_percent`/`injured_locations`/UCS with the
-tracker disabled returns empty defaults (full HP, no wounds). Enable once — the
+**It is OFF by default.** With the tracker disabled, `injured_locations`, UCS
+and `damage_taken` stay at empty defaults (no wounds). HP readers still use
+exact server health when `<crtrStatus>` carries it (§6.8). Enable once — the
 state **persists per character** and re-enables on next login:
 
 ```ruby
@@ -679,11 +761,14 @@ Combat::Tracker.enable! unless Combat::Tracker.enabled?
 | `has_status?` for a `<crtrStatus>` status | XML | **No** |
 | `valid_target?` | XML (dead flag + name/noun) | **No** |
 | `template` and its fields | bestiary files | **No** |
-| `hp_percent`, `current_hp`, `damage_taken`, `low_hp?`, `dead?` | tracker | **Yes** |
-| `injured?`, `injured_locations`, `injuries` | tracker | **Yes** |
+| `health`, `max_health` | XML `<crtrStatus>` (§6.8) | **No** |
+| `hp_percent`, `current_hp`, `low_hp?`, `dead?` | server health when sent (§6.8), else template/fallback minus tracked damage | **No** when the server sends `health`/`maxhealth`; otherwise **Yes** |
+| `damage_taken` | tracker | **Yes** |
+| `injured?`, `injured_locations`, `injuries`, `amputated?` | tracker | **Yes** |
 | `fatal_crit?` | tracker | **Yes** |
 | `ucs_position`, `ucs_tierup`, `smote?` | tracker | **Yes** |
-| message-driven statuses (`bind`, `web`, `entangle`, `hypnotism`, `sleep`, `blind`, `sunburst`, `poisoned`) | tracker | **Yes** |
+| `stun_rounds`, `stunned_for` | tracker | **Yes** |
+| message-driven statuses (`bind`, `web`, `entangle`, `hypnotism`, `sleep`, `blind`, `sunburst`, `poisoned`, …) | tracker | **Yes** |
 
 #### Public API (`class << self`)
 
@@ -693,14 +778,14 @@ Combat::Tracker.enable! unless Combat::Tracker.enabled?
 | `disable!` | Stop tracking; persists `enabled: false`. |
 | `enabled?` | `@enabled && settings[:enabled]`. |
 | `configure(new_settings = {})` | **Merges** into current settings (unlike the base `Creature.configure`, which resets) and persists. |
+| `settings` | The live settings Hash. Read it; change it with `configure`. |
 | `set_fallback_hp(n)` / `fallback_hp` | Shortcut for `configure(fallback_max_hp: n)` / read it back. |
-| `enable_debug!` / `disable_debug!` / `debug?` | Toggle verbose `[Combat]` logging (`enable_debug!` also forces `enabled: true`). |
-| `stats` | Live Hash: enabled state, buffer size, settings in effect, thread activity. |
-| `process(chunk)` / `combat_relevant?(line)` | **Internal** — the downstream hook calls these; scripts don't. |
-
-> There is **no** public `Combat::Tracker.settings` reader (the removed GS guide
-> listed one; it does not exist). Read the effective settings via
-> `Combat::Tracker.stats`.
+| `enable_debug!(level = :verbose)` / `disable_debug!` / `debug?(level = nil)` | `[Combat]` logging at `:summary` or `:verbose`. `enable_debug!` also forces `enabled: true` and `max_threads: 0` (inline processing); `disable_debug!` restores the previous `max_threads`. `debug?` returns the level, or compares it when given one. |
+| `on(*types, name: nil, persist: false, &block)` / `off(name_or_block)` | Subscribe to parsed combat events (`combat.<type>` on `Lich::Common::Events`; no types = all). Callbacks may run on the worker thread and must never send game commands. See [Script Events](https://github.com/elanthia-online/lich-5/wiki/Script-Events). |
+| `reload_defs!` | Reloads the combat definition files and the player supplements file. Returns the reloaded files. |
+| `observation_context` | Current connection/room binding, or nil (§6.9). |
+| `stats` | Live Hash: enabled state, buffer size, settings in effect, worker activity. `{ enabled: false }` when off. |
+| `process(chunk, source: nil)` / `combat_relevant?(line)` | **Internal** — the downstream hook calls these; scripts don't. |
 
 #### Settings (`DEFAULT_SETTINGS`)
 
@@ -715,23 +800,32 @@ Combat::Tracker.configure(track_wounds: true, track_ucs: true, max_threads: 2)
 | `track_wounds` | `true` | Record critical wounds by body part (severity via `CritRanks`). |
 | `track_statuses` | `true` | Record message-driven status effects. |
 | `track_ucs` | `true` | Record UCS position/tierup/smite. |
-| `max_threads` | `2` | `1` = synchronous; `>1` = background pool (`concurrent` gem). |
+| `emit_attacks` | `false` | Emit whole parsed `:attack` events for recorder-class subscribers. Attacks are also emitted while anything subscribes to `combat.attack`, without changing this setting (§6.9). |
+| `max_threads` | `2` | `0` = inline (synchronous; debug mode uses this). Any value above `0` = one ordered background worker thread; the number is not a pool size. |
+| `debug` | `false` | `false`, `:summary` or `:verbose` (set by `enable_debug!`). |
 | `buffer_size` | `200` | Max game lines buffered between prompts. |
 | `fallback_max_hp` | `350` | Max HP assumed when a creature has no template (final fallback in `CreatureInstance#max_hp` before the hardcoded 400). |
-| `cleanup_interval` | `100` | Prune the creature registry every N processed chunks. |
-| `cleanup_max_age` | `600` | During cleanup, drop creatures older than N seconds. |
+
+`cleanup_interval` and `cleanup_max_age` are retired (`RETIRED_SETTINGS`) and
+dropped from saved settings on load. Registry pruning moved to `CreatureBase`
+housekeeping; size it with `Creature.configure(cleanup_max_age:)` (§4.3).
 
 #### Internals (for debugging)
 
 At `enable!` the tracker installs a persistent downstream-text hook. It buffers
-lines and, at each game prompt, processes the buffered chunk **only if it
-contains creatures** (`combat_relevant?`). Processing runs on a small thread pool
-so it never stalls the game, and the registry is pruned every `cleanup_interval`
-chunks. File roles: `tracker.rb` (public interface), `parser.rb` (recognizes
-combat lines, extracts the target from its bolded `<a exist noun>` link — same id
-the room roster keys on, which is why they always line up), `processor.rb`
-(attack → damage → crit look-ahead state machine), `async_processor.rb` (thread
-pool), `defs/attacks.rb`/`damage.rb`/`statuses.rb`/`ucs.rb` (pattern libraries).
+lines and, at each game prompt, processes the buffered chunk only if it
+contains a creature link or another combat-relevant line (an attackerless
+attack, a running spell's round, a room move, a sequence-closing line, or a
+remembered cast). Processing runs on one ordered background worker so it never
+stalls the game (or inline when `max_threads` is `0`). File roles: `tracker.rb`
+(public interface), `parser.rb` (recognizes combat lines, extracts the target
+from its bolded `<a exist noun>` link — same id the room roster keys on, which
+is why they always line up), `processor.rb` (attack → damage → crit look-ahead
+state machine), `async_processor.rb` (the worker thread), `messages.rb`
+(non-combat message families delivered as `combat.<event>` while subscribed),
+`recorder.rb` (persists the event stream to SQLite), `defs/*.rb` (pattern
+libraries: assaults, attacks, damage, flares, messages, outcomes, pattern_gate,
+sequences, spell_losses, spells, statuses, supplements, ucs).
 
 #### Two independent debug switches
 
@@ -754,7 +848,7 @@ The GS Creature module supersedes `GameObj.npcs` / `GameObj.targets` for combat.
 | Is it dead (server flag)? | `npc.status.to_s =~ /dead/` | `c.crtr_flag?(:dead)` |
 | Is it stunned? | parse the status string | `c.has_status?("stunned")` |
 | Can it act? | (none) | `c.muckled?` |
-| How hurt is it? | (none) | `c.hp_percent` (needs tracker) |
+| How hurt is it? | (none) | `c.hp_percent` (server health, else needs tracker) |
 | Where wounded? | (none) | `c.injured_locations` (needs tracker) |
 | UCS position | (none) | `c.ucs_position` (needs tracker) |
 | Does it skin? | (none) | `c.template&.treasure&.has_skin?` |
@@ -770,10 +864,13 @@ Key behavioral differences that bite migrations:
 - **No single status string.** `GameObj#status` is one string (`nil` = alive); a
   `CreatureInstance` can hold several statuses at once — use `dead?`,
   `has_status?`, `crtr_flag?`, or `statuses`, never a regex on one string.
-- **`Creature.targets` ignores the client's selected-target list**, so it doesn't
-  go stale after a kill or a room change the way `GameObj.targets` can.
-- **`dead?` (HP-0) needs the tracker; `crtr_flag?(:dead)` is the authoritative
-  server flag** and works tracker-off. A creature can also die by fatal crit
+- **`Creature.targets` decides hostility from `<crtrStatus>` flags**, not from
+  the client's target list. The target list is consulted only for a creature
+  that no `<crtrStatus>` has reported yet. (GS also registers a room creature
+  only when it is in the target list, has a pending `<crtrStatus>`, or is a
+  ridden mount.)
+- **`dead?` (HP-0) needs server health or the tracker; `crtr_flag?(:dead)` is
+  the authoritative server flag** and works tracker-off. A creature can also die by fatal crit
   (`fatal_crit?`) without HP reaching 0.
 
 Before / after — "attack everything, wounded first":
@@ -1067,40 +1164,62 @@ refresh.
 
 ### `<crtrStatus>` handling — game-branched
 
+The parser hands each tag to the game's delta module
+(`Lich::Common::XMLParserDelta`, registered per game in
+`lib/dragonrealms/xml_delta.rb` / `lib/gemstone/xml_delta.rb`):
+
 ```ruby
 crtr_id = attributes['exist']
-crtr_flags = attributes.reject { |k, _| k == 'exist' }
-if XMLData.game =~ /^DR/
-  Lich::DragonRealms::Creature.sync(crtr_id, crtr_flags)   # apply now, id-first, name-less
-  @dr_crtr_ids << crtr_id                                  # remember arrival order
-else # GS
-  @pending_crtr_status[crtr_id] = crtr_flags               # defer until the <a> text path
+if crtr_id
+  crtr_flags = attributes.reject { |k, _| k == 'exist' }
+  case XMLParserDelta.for(XMLData.game).apply_crtr_status(crtr_id, crtr_flags, in_room_objs: @active_ids.include?('room objs'))
+  when true then @dr_crtr_ids << crtr_id               # DR: applied, remember arrival order
+  when :applied then nil                               # GS: applied to a known in-room creature
+  else @pending_crtr_status[crtr_id] = crtr_flags      # defer until the <a> text path
+  end
 end
 ```
 
-- **DR:** flags are applied **immediately** (creature created id-first), and the
-  id is queued for stream-order name pairing.
-- **GS:** flags are **stashed** in `@pending_crtr_status` because GS registration
+- **DR:** `Lich::DragonRealms::XMLDelta.apply_crtr_status` calls
+  `Creature.sync` (creature created id-first) and returns `true`, so the id is
+  queued for stream-order name pairing.
+- **GS inside room objs, or for a creature not in the current room roster:**
+  flags are **stashed** in `@pending_crtr_status` because GS registration
   + room-marking happens on the bolded `<a>` room-object *text* path. Applying
   here and skipping that path would update flags but leave the creature out of
   the roster after the next `clear_room` (it'd sync but never reappear in
   `targets`/`in_room`).
+- **GS standalone tag (outside room objs) for a creature already in the room
+  roster:** `Lich::Gemstone::XMLDelta.apply_crtr_status` calls
+  `sync_crtr_status` at once and returns `:applied`; nothing is stashed.
 
 ### GS room-object text path
 
-For a bold `<a exist noun>` room object whose id is a current target or has
-pending flags:
+For a bold `<a exist noun>` room object whose id is a current target, has
+pending flags, or is a ridden mount (the link right after "who is riding"):
 
 ```ruby
-creature = Creature.register(text_string, @obj_exist, @obj_noun)
+creature = Lich::Gemstone::Creature.register(text_string, @obj_exist, @obj_noun)
 if creature && (pending_flags = @pending_crtr_status.delete(@obj_exist))
   creature.sync_crtr_status(pending_flags)
 end
+creature&.infer_crtr_flags(@mount_rider ? { mount: true } : {})
 ```
 
-### DR name backfill (stream-order, at `<prompt>`)
+A ridden mount sends no `<crtrStatus>` until it is first harmed, so it gets an
+inferred `mount` flag until a real tag arrives.
 
-DR room-objs bold NPC names carry no `<a>` tag, so they're captured in stream
+### DR room-object paths
+
+**Linked room-objs** (`<a exist noun>` inside the bold run, the Saga-identity
+dialect) take the `<a>` text path: the parser builds the name from the bolded
+article plus the link text and calls
+`Lich::DragonRealms::Creature.register(name, id, noun)` then
+`apply_room_name(name, noun)`. The link's `noun=` (stripped) wins over the
+name's last word.
+
+**Unlinked room-objs** (legacy dialect) bold NPC names carry no `<a>` tag, so
+while `XMLData.stream_feature?(:links)` is false they're captured in stream
 order (`@dr_room_npc_names`) and paired to `@dr_crtr_ids` at the prompt —
 **all-or-nothing**, only when the counts match exactly:
 
@@ -1113,13 +1232,13 @@ end
 
 On any mismatch (e.g. a bold room entity that emits no crtrStatus) naming is
 **skipped** rather than risk a shifted mis-pair — assess still backfills names
-by id later. (There is also a future-proof branch in the `<a>` handler for if DR
-ever emits GemStone-style `<a exist noun>` room-objs.)
+by id later.
 
 ### assess stream parsing (DR name/position authority)
 
-`XMLData.parse_assess_line(text, ids)` turns one reconstructed assess line into a
-structured Hash. Supporting constants:
+`XMLData.parse_assess_line(text, ids, link_nouns = {})` turns one reconstructed
+assess line into a structured Hash. `link_nouns` maps an `exist` id to the
+`noun=` of an `<a>` link seen in the assess stream. Supporting constants:
 
 - `ASSESS_RANGES = { 'melee' => :melee, 'pole weapon' => :pole, 'missile' => :missile }`
 - `ASSESS_RELATION` regex matching `flanking`/`facing`/`behind`/`advancing on`/…
@@ -1130,8 +1249,9 @@ The parser: strips the trailing `| F` face-hint; matches
 assess number; splits `rest` into `relation` + `target`; normalizes
 `"moving to flank"` → `"flanking"`; resolves subject/target ids from the ordered
 `<d cmd='look #id'>` ids (self has no subject id; negative ids ⇒ PCs). Returns a
-Hash with `:name, :id, :number, :status, :relation, :target, :target_id,
-:target_number, :range, :self, :pc` — or nil for the header/unparseable lines.
+Hash with `:name, :id, :noun, :number, :status, :relation, :target, :target_id,
+:target_number, :range, :self, :pc` (`:noun` is the subject's link noun, or nil)
+— or nil for the header/unparseable lines.
 
 At `popStream` for the assess stream, DR feeds it in (skipping self and PCs):
 
@@ -1168,7 +1288,7 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 ## 9. Registry lifecycle & capacity
 
 - **Birth:** `register` (directly in GS via the parser; via `sync`/`feed_assess`
-  in DR). Room-marking always happens; instance creation is gated on
+  or the linked room-objs path in DR). Room-marking always happens; instance creation is gated on
   `auto_register?` and capacity.
 - **Room presence:** tracked separately in `@current_room_ids`, cleared on nav /
   room refresh and rebuilt from the next feed. `targets`/`in_room` read the
@@ -1178,14 +1298,18 @@ applied it. Output goes through `respond` (visible in your client) prefixed
   it**. It's excluded from `targets` (via `valid_target?`). Once it drops out of
   the room feed it leaves the roster; the instance lingers in `all` until aged
   out.
-- **Eviction:** `cleanup_old(max_age_seconds)` by `created_at`. Auto-invoked
-  with escalating thresholds when `register` hits `full?` (see §4.3).
-- **Capacity:** `max_size` default 1000; `full?` register refuses (returns nil)
-  after exhausting cleanup.
+- **Eviction:** `housekeep` (from `register`, at most every 60 s) runs
+  `cleanup_old`, which drops instances unseen (`last_seen_at`) for
+  `cleanup_max_age` seconds (default 600). Creatures in the current or
+  previous room are sheltered. When the registry is full, `register` evicts
+  the least-recently-seen out-of-room instance (see §4.3).
+- **Capacity:** `max_size` default 1000. `register` refuses (returns nil) only
+  when every registered creature is in the current room.
 - **ID recycling:** the server **reuses `exist` ids.** A stale cached flag/name
   could in principle misapply to an unrelated creature that reuses an id — the
-  parser resets its pairing buffers every prompt/refresh to bound this, and
-  reachability logic should not assume an id is unique over time.
+  parser resets its pairing buffers every prompt/refresh to bound this, GS
+  `Creature.register` forgets an instance whose id comes back under a different
+  name, and reachability logic should not assume an id is unique over time.
 
 ---
 
@@ -1199,9 +1323,10 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 | Status timers (`STATUS_DURATIONS`) | ✅ defines | inherits | inherits |
 | `configure`/`max_size`/`auto_register?` | ✅ defines | inherits | inherits |
 | Debug (`$creature_debug`, snapshots) | ✅ defines | inherits + facade `debug_on` | inherits + facade `debug_on` |
-| Feed shape | — | **3 streams** (crtrStatus id-first + room-objs names + assess) | **1 stream** (room-objs `<a exist noun>` + inline/pending crtrStatus) |
+| Facade methods (`Lich::Common::CreatureFacade`) | ✅ defines | extends | extends (+ `register`/`stats` overrides) |
+| Feed shape | — | **3 streams** (crtrStatus id-first + room-objs names, linked or unlinked + assess) | **1 stream** (room-objs `<a exist noun>` + inline/pending crtrStatus) |
 | Facade feed entry points | — | `sync`, `feed_assess` | none (parser calls `register` directly) |
-| Name source | assess (authoritative) / room-objs (stream-order) | inline `<a>` name |
+| Name source | — | assess (authoritative) / room-objs (link, or stream-order when unlinked) | inline `<a>` name |
 | `valid_target?` rule | host-supplied | `!dead` | `!dead && !HP0 && !animated-decoy && !appendage` |
 | Positional/relational data | — | `relation`, `range`, `target`, `balance`, `off_balance?` (assess pull) | — |
 | assess-only conditions (`cursed?`, `friendly?`) | — | ✅ | — |
@@ -1222,7 +1347,7 @@ applied it. Output goes through `respond` (visible in your client) prefixed
   they always raised `NoMethodError`; lich-5 #1717 removed them. A script that
   still calls them gets `NoMethodError` from the facade itself.
 - **`configure` resets omitted options.** `configure(max_size: 2000)` silently
-  resets `auto_register` back to `true`. Always pass every option you want to
+  resets `auto_register` back to `true` and `cleanup_max_age` back to `600`. Always pass every option you want to
   keep.
 - **Unknown filters return `[]`.** A typo'd filter (`:not_prnoe`, `:hostle`)
   empties the whole result — it does not raise. Stick to `KNOWN_FLAG_NAMES`.
@@ -1244,11 +1369,13 @@ applied it. Output goes through `respond` (visible in your client) prefixed
   check both; a filter `:dead` checks only the crtrStatus classification flag.
 - **`add_injury` raises on bad body parts.** Only `BODY_PARTS` are valid.
 - **ID recycling.** Don't assume an `exist` id maps to one creature forever.
-- **Registry can refuse registration when full** — presence is still marked, but
-  the creature won't appear in queries.
-- **GS only: the Combat tracker is off by default.** `hp_percent`,
-  `injured_locations`, `fatal_crit?`, and UCS values are empty until
-  `Combat::Tracker.enable!` runs once (persists per character). See §6.5.
+- **Registry can refuse registration when full** — only when every registered
+  creature is in the current room. Presence is still marked, but the creature
+  won't appear in queries.
+- **GS only: the Combat tracker is off by default.** `injured_locations`,
+  `fatal_crit?`, UCS values and `damage_taken` are empty until
+  `Combat::Tracker.enable!` runs once (persists per character). HP readers use
+  exact server health when `<crtrStatus>` sends it (§6.8). See §6.5.
 - **GS only: `Combat::Tracker.configure` merges; base `Creature.configure`
   resets.** Two different config methods with opposite semantics — don't confuse
   them.
@@ -1286,7 +1413,8 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 
 ### GemStone
 
-> Requires Lich **5.19.0+**. HP/wounds/UCS need the Combat tracker enabled.
+> Requires Lich **5.19.0+**. Wounds/UCS need the Combat tracker enabled; HP
+> does too unless the server sends `health`/`maxhealth` (§6.8).
 
 ```ruby
 # Turn on combat analytics (persists per character; no-op if already on)
@@ -1316,8 +1444,10 @@ applied it. Output goes through `respond` (visible in your client) prefixed
 ### Filter quick reference (both games)
 
 - Status filters: `:immobilized :webbed :sleeping :disoriented :stunned :rooted
-  :calm :kneeling :prone :sitting :flying :hovering :hidden :blind :poisoned :sunburst`
-  (plus timer names `:breeze :bind :web :entangle :hypnotism :mass_calm :sleep`)
+  :calm :kneeling :prone :sitting :flying :hovering :hidden :blind :poisoned :sunburst
+  :silenced :slowed :crippled :limb_favored :amputated`
+  (plus timer names `:breeze :bind :web :entangle :hypnotism :mass_calm :sleep
+  :roundtime :dazed`)
 - Classification filters: `:hostile :disengaged :dead :sympathetic :ascended
   :inferior :ascension_boss :mini_boss :challenging :rider :mount`
 - Any filter can be negated: `:not_dead`, `:not_prone`, …
