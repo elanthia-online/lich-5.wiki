@@ -24,6 +24,7 @@ Each change is confirmed with a message and **saved to Lich's settings database*
 | `;display stringprocs` | Scripted/StringProc exits from mapdb (routable ones only) | off | off |
 | `;display roomlinks` | Render exits as clickable command links vs plain text | on | off |
 | `;display roommono` | Render the Lich room lines in monospace font vs the game font | off | on |
+| `;display roomid <title\|line\|both>` | *DragonRealms only* - where the map ID / room ID appear, see below | n/a | `line` |
 | `;display flaguid` | *DragonRealms only* - see below | n/a | off |
 
 ### `;display lichid`
@@ -32,7 +33,7 @@ Shows the Lich map database room number. Useful for `;go2 <number>` navigation a
 
 ### `;display uid`
 
-Shows the game's own unique room ID, rendered as `uNNNNNN` (or `**`/`unknown` when the game hasn't provided one).
+Shows the game's own unique room ID, rendered as `uNNNNNN` (or `**`/`unknown` when the game hasn't provided one). In GemStone, Lich also turns this on by itself when the game's room subtitle carries a room number.
 
 ### `;display exits`
 
@@ -48,19 +49,35 @@ Controls how the `Room Exits:` / `StringProcs:` entries are rendered. On (the de
 
 ### `;display roommono`
 
-Controls the font of the Lich-injected room lines (`Room Number:`, `Room Exits:`, `StringProcs:`). On (the default in DragonRealms) renders them in the fixed-width monospace font, matching the old `roomnumbers.lic` output; off (the default in GemStone) renders them in the normal proportional game font. The monospace style is only applied on frontends that support it (Wrayth, Stormfront, Genie); on other frontends the setting has no visible effect.
+Controls the font of the Lich-injected room lines (`Room Number:`, `Room Exits:`, `StringProcs:`). On (the default in DragonRealms) renders them in the fixed-width monospace font, matching the old `roomnumbers.lic` output; off (the default in GemStone) renders them in the normal proportional game font. The monospace style is only applied on frontends that support it (Wrayth/Stormfront, Saga, Genie); on other frontends the setting has no visible effect.
 
 `roomlinks` and `roommono` are independent - you can, for example, have monospace lines that still contain clickable links.
 
+### `;display roomid` *(DragonRealms only)*
+
+Chooses where the `lichid` / `uid` numbers appear in DragonRealms:
+
+- `;display roomid line` (the default): a `Room Number:` line below the room, as `roomnumbers.lic` did.
+- `;display roomid title`: in the room-name line, e.g. `[Town Square - 1234] (230008)`, or `[Town Square - 1234 - (u230008)]` when `uid` is on.
+- `;display roomid both`: both places.
+
+`;display roomid` on its own shows the current setting. GemStone ignores it: there the numbers always go into the room-name line.
+
 ### `;display flaguid` *(DragonRealms only)*
 
-`FLAG ShowRoomID` must be ON for Lich's mapping to work - Lich requires it and force-enables it at login, so you should never turn it off. The side effect is that the game appends the RealID to every room title (`[Town Square] (123456)`).
+Since Lich 5.20.0, Lich reads the room ID from the game's `<nav>` tag, so `FLAG ShowRoomID` is optional and Lich no longer forces it on at login. With the flag on, the game appends the RealID to every room title (`[Town Square] (123456)`).
 
-Turning `flaguid` on tells Lich to strip that game-appended RealID back out of the room title so it doesn't clutter your display, without touching the flag itself. This is mainly for frontends that show the game's raw room title (such as Genie); in Wrayth/Stormfront, turning on `uid` already replaces it.
+To get rid of that `(123456)`, either turn the flag off in the game (`FLAG ShowRoomID OFF`), or turn `flaguid` on, which tells Lich to strip the game-appended RealID back out of the room title while leaving the flag alone. Turning on `uid` also strips it, because Lich then shows its own `(uNNNNNN)` instead.
+
+### Other DragonRealms display toggles
+
+- `;display descflag [on|off]` hides the room description while `FLAG DESCRIPTION` is OFF (the game sends it anyway). Off by default.
+
+`;display scriptwindow` (both games) is covered on the [Running-script list feed](https://github.com/elanthia-online/lich-5/wiki/Front-End-Script-List-Feed) page.
 
 ## Where it appears
 
-- **DragonRealms:** the `Room Number:` line (and, if enabled, `Room Exits:` / `StringProcs:` lines) appears at the **end** of the room information, below `Obvious paths:` and just before the next prompt - for example:
+- **DragonRealms:** by default (`;display roomid line`) the `Room Number:` line (and, if enabled, `Room Exits:` / `StringProcs:` lines) appears at the **end** of the room information, below `Obvious paths:` and just before the next prompt - for example:
 
   ```
   [Bosque Deriel, Hermit's Shacks] (230008)

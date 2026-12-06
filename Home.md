@@ -25,11 +25,11 @@ Already running Lich? Most upgrades are a single in-game command: `;lich5-update
 | Page | What it covers |
 |---|---|
 | [Installing and Upgrading Lich](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich) | **The main installation guide.** Fresh installs, upgrades, game-specific setup and front-end setup, with links to each step. |
-| [Download the latest release (Windows)](https://github.com/elanthia-online/lich-5/wiki/Downloading-the-latest-Lich-release-for-Windows) | Where to get `Ruby4Lich5.exe`. |
+| [Download the latest release (Windows)](https://github.com/elanthia-online/lich-5/wiki/Downloading-the-latest-Lich-release-for-Windows) | Where to get `Ruby4Lich5.exe`, and how to check the download. |
 | [Install Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/A-visual-guide-to-installing-Lich-on-Windows) | The Windows installer, step by step with screenshots. |
 | [Log in with Lich for the first time](https://github.com/elanthia-online/lich-5/wiki/Logging-into-Dragonrealms-or-Gemstone-with-Lich-for-the-first-time) | Using the Lich launcher to connect. |
 | [Capture data from your existing install](https://github.com/elanthia-online/lich-5/wiki/Capturing-some-useful-data-from-your-existing-Lich-install) | Record your Ruby version, Lich version and `LICH_DIR` before upgrading. |
-| [Uninstall Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows) | Removing old Ruby4Lich5 installs. |
+| [Uninstall Lich on Windows](https://github.com/elanthia-online/lich-5/wiki/How-to-Uninstall-Lich-on-Windows) | Removing Ruby4Lich5 if you no longer want it. Upgrading doesn't need an uninstall. |
 | [Reconcile settings between installs](https://github.com/elanthia-online/lich-5/wiki/Reconcile-settings-between-new-and-old-Lich-installations) | Moving saved logins, settings, aliases, custom scripts and DR profiles from an old Lich folder into a new one. |
 
 ### Using Lich
@@ -90,7 +90,7 @@ Findings from probing Simutronics' servers. These go stale fastest; check the da
 | Page | What it covers |
 |---|---|
 | [Commit and PR titles](https://github.com/elanthia-online/lich-5/blob/main/docs/contributing/commit-and-pr-titles.md) | How to title pull requests (`type(scope): description`), the allowed scopes, and how each type affects the version. *In the lich-5 repo.* |
-| [lich-5 `docs/`](https://github.com/elanthia-online/lich-5/tree/main/docs) | Project-operations docs kept with the code: commit and PR titles, YARD style, release and dependency-recovery contracts, combat definition onboarding. |
+| [lich-5 `docs/`](https://github.com/elanthia-online/lich-5/tree/main/docs) | Project-operations docs kept with the code: commit and PR titles, YARD style, the dependency-recovery and Ruby4Lich5 version contracts, GTK hardening, and combat definition onboarding. |
 
 ## Other resources
 

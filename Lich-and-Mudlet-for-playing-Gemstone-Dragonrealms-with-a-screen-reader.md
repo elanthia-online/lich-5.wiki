@@ -7,11 +7,11 @@ When we combine Lich, and Mudlet, we have an excellent platform for someone to p
 > Note:
 > While it is easier to have a sighted person fill in the initial user details into the Lich launcher, it can be done independently by using your screen reader's OCR and mouse routing functions, like so. Please note that this has only been tested using NVDA and JAWS, yourmileage may vary using Narrator.
 
-> 1. After first opening the launcher, hit tab once. Pressing backspace at this point should result in the generic Windows "you can't do that' noise. This is the username field.
+> 1. The launcher opens on the Saved Entry tab. Switch to the **Manual Entry** tab first, by finding and clicking it with OCR as in steps 3 and 4 below. Then hit tab once. Pressing backspace at this point should result in the generic Windows "you can't do that' noise. This is the username field.
 > 2. After filling in your username hit tab, you're now in the password field. Type your password and hit enter.
 > 3. Invoke OCR on your screen reader, preferably on the entire window. For NVDA this involves object navigating to the level of the lich window and using NVDA+r.
 > 4. Find your character name in the resulting output, either route mouse (NVDA+shift+m) or don't (JAWS moves mouse by itself) and click.
-> 5. Do the same for the "save this character"  checkbox, and subsequently the "Play" button.
+> 5. Do the same for the "Save this info for quick game entry" checkbox, and subsequently the "Play" button.
 
 If you are not familiar with Mudlet, the [writeup on the Mudlet wiki on using Screenreaders](https://wiki.mudlet.org/w/Manual:Screen_Readers) is highly recommended.
 
@@ -52,17 +52,19 @@ selectString("&gt;", 1)
 replace("")
 ```
 
-After going through the first-time Lich setup, and saving your login info, you can launch lich from the command line by going to your lich folder, Shift+Right-Click, Open PowerShell Window here, and in the newly opened window type:
+After going through the first-time Lich setup, and saving your login info, you can launch lich from the command line by going to your lich folder, Shift+Right-Click, Open in Terminal ("Open PowerShell window here" on older Windows), and in the newly opened window type:
 
 ```
-.\lich.rbw --login YourCharacterNameYouSavedTheLoginToEarlier --without-frontend --detachable-client=8000
+.\lich.rbw --login YourCharacterNameYouSavedTheLoginToEarlier --headless 8000
 ```
+
+`--headless 8000` runs Lich without a front end of its own and lets a client such as Mudlet connect on port 8000. It is the same as the older `--without-frontend --detachable-client=8000`, which still works.
 
 > Note: This process can be drastically simplified by creating a bat file to automate it. Simply create a file named CharacterName.bat (name it for your character) inside your lich folder and inside put the following:
 ```
 @echo off
-cd c:\ruby4lich5\lich5
-start lich.rbw --login YourCharacterNameYouSavedTheLoginToEarlier --without-frontend --detachable-client=8000
+cd /d "%~dp0"
+start lich.rbw --login YourCharacterNameYouSavedTheLoginToEarlier --headless 8000
 ```
 
 > Please make sure to replace `YourCharacterNameYouSavedTheLoginToEarlier` with your actual character name!

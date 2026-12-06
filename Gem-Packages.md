@@ -2,7 +2,7 @@
 
 > *Moved from lich-5 `docs/scripting/gem-packages.md` on 2026-11-17 (lich-5 `main` at `ef9059e`). The code is authoritative; if this page and the code disagree, the code wins and this page needs an update.*
 
-`lich5-update` can follow a GitHub repository's releases and install the
+Since Lich 5.25.0, `lich5-update` can follow a GitHub repository's releases and install the
 `.gem` attached to each one. This is for scripts made of more than one file,
 such as `eohunter.lic` plus an `eohunter/` folder, which the script
 repository sync and `;repository` cannot place. Code lives in

@@ -1,3 +1,9 @@
+You don't need to uninstall to upgrade: the current Ruby4Lich5 installer can be run over an existing install (see [Installing and Upgrading Lich](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich)). Uninstall only if you want Ruby4Lich5 gone.
+
+Uninstalling removes Ruby, the `.rb`/`.rbw` file associations and Ruby4Lich5's `PATH` entries. It does not remove your Lich5 folder or the data in it (saved logins, settings, custom scripts). Back that folder up anyway before you start.
+
+On Windows 11 you can also go straight to Settings → Apps and find Ruby4Lich5 there.
+
 In your search bar type `programs`, which should then give you an option for the `Add or remove programs` settings page. (See screenshot below)
 
 ![add-remove-programs](https://github.com/elanthia-online/lich-5/assets/93822896/05dc6cc1-3b21-4716-8d58-fc72e90b0f9e)
