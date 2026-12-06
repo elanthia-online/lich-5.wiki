@@ -5,7 +5,8 @@
 `Map.estimate_time(path)` adds up the `timeto` of each leg between consecutive
 rooms in `path`. The first element is the room the trip starts in, so
 `[a, b, c]` counts the legs a to b and b to c. A leg with no `timeto` counts as
-0.2 seconds. A StringProc `timeto` is evaluated.
+0.2 seconds. A StringProc `timeto` is evaluated and its result converted with
+`to_f`, so a StringProc that returns nil counts 0.0, not 0.2.
 
 ## Paths from `path_to` and `findpath` leave out the start
 
@@ -44,16 +45,17 @@ as before.
 If the path already begins with the `from:` room (compared as numbers, so
 `"012"` matches room 12), that room is not added a second time, so a full path
 is also safe to pass with `from:`. Otherwise the `from:` room must have an exit
-to the first room of the path, or `estimate_time` raises `ArgumentError`. This
-catches a start room with no exit to the path start, for example one read after
-the character left the path. An exit with no `timeto` still counts 0.2 seconds.
+to the first room of the path, or `estimate_time` raises `ArgumentError`. That
+exit check uses the first id as written, so a path starting `"02"` does not
+match an exit keyed `"2"`. The check catches a start room with no exit to the
+path start, for example one read after the character left the path. An exit with no `timeto` still counts 0.2 seconds.
 The check can't catch every stale start room. A room further along a two-way
 path has an exit back to the path start, so it is accepted and the estimate
 comes out wrong. A stale start room that happens to be the first room of the
 path can't be told apart from a full path, so it is taken as one. Read
 `Room.current` once, before the character moves, to avoid these cases.
 
-Leave `from:` out and `estimate_time` behaves as it always has.
+Leave `from:` out and the legs counted are the same as before Lich 5.23.0.
 
 ## Errors and the argument
 
@@ -61,7 +63,7 @@ Leave `from:` out and `estimate_time` behaves as it always has.
   the nil `path_to` returns when the destination can't be reached. Check for nil
   first, or rescue it. `ArgumentError` is a `StandardError`, so a bare `rescue`
   catches it, and an uncaught one appears as an ordinary Lich script error.
-  Before this change, `estimate_time` raised a plain `Exception`. A bare
+  Before Lich 5.23.0, `estimate_time` raised a plain `Exception`. A bare
   `rescue` did not catch that, and the script error handler did not report it.
 - `estimate_time` does not modify the Array you pass, and it accepts a frozen
-  one. Before this change it emptied the Array down to its last element.
+  one. Before Lich 5.23.0 it emptied the Array down to its last element.

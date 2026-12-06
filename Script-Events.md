@@ -4,7 +4,8 @@
 
 `Lich::Common::Events` (bare `Events` inside scripts) is the shared notice
 board. An emitter says what just happened. Listeners hear it. Lich owns the
-board, so cleanup is automatic.
+board, so cleanup is automatic. It is available since Lich 5.22.0, in both
+GemStone IV and DragonRealms.
 
 ## Two verbs
 
@@ -26,8 +27,9 @@ own script loop.
 ## Topics
 
 Dotted strings, family first: `combat.damage`, `go2.status`. Subscribe to
-one exactly, to a family with `combat.*`, or to everything with `*`. Symbols
-are accepted and stringified. Pick a family name that matches your script or
+one exactly, to a family with `combat.*` (matches `combat.damage`, not bare
+`combat`), or to everything with `*` (also the default when no topic is
+given). Symbols are accepted and stringified. Pick a family name that matches your script or
 module so a `;e Events.list` reads sensibly.
 
 ## What makes it a primitive rather than a hash
@@ -41,7 +43,8 @@ module so a `;e Events.list` reads sensibly.
   path, same as stream hooks), so a crashed supervisor cannot leave a ghost.
   Pass `persist: true` to keep one past your exit; then also `off` it in a
   `before_dying` block.
-- **Error isolation.** A handler that raises is logged and skipped. One bad
+- **Error isolation.** A handler that raises a `StandardError` is logged and
+  skipped. One bad
   listener cannot break the emitter or the other listeners.
 - **`off` is not a barrier.** An emit already in progress snapshots its
   handlers first, so a handler removed mid-emit can run one more time. If a
@@ -56,9 +59,9 @@ module so a `;e Events.list` reads sensibly.
 | `Events.off(name_or_block)` | unsubscribe; true if something was removed |
 | `Events.emit(topic, payload = nil)` | deliver synchronously; returns handler count |
 | `Events.any_for?(topic)` | skip building an expensive payload when nobody listens |
-| `Events.on_change(prefix: nil) { }` / `off_change(block)` | run after registrations change, optionally only for one family |
+| `Events.on_change(prefix: nil) { }` / `off_change(block)` | run after registrations change, optionally only for one family (a `*` subscription changing counts for every family); returns the block, or nil (no error) when no block is given |
 | `Events.list` / `Events.names` | inspect what is registered and by whom |
-| `Events.clear!(prefix = nil)` | drop everything, or one family |
+| `Events.clear!(prefix = nil)` | drop everything, or one family (catch-all `*` subscriptions count as part of every family) |
 
 ## State versus events
 
@@ -81,3 +84,9 @@ design decision with a real cost.
   `Events.on('combat.damage')`, and the block receives the topic string.
   `Events.any_for?('combat.attack')` is what makes the processor emit
   attacks when nobody asked for them in settings.
+- `move.failed`: emitted by core `move` (`Lich::Common::Move.record_failure`)
+  on every failed move. The payload is the frozen `Move::Failure` (`dir`,
+  `line`, `cause`, `attempts`).
+- `go2.status`: emitted by the go2 script (elanthia-online/scripts), not by
+  lich-5. The payload is its `TripStatus` snapshot (`phase`, `reason`,
+  `cause`, ...).

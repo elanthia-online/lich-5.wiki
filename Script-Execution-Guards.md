@@ -4,8 +4,7 @@
 
 This API lets a supervising script place cooperative command, time, and
 cancellation boundaries around existing helpers without changing their normal
-unguarded behavior. Spell-specific integration is intentionally documented and
-reviewed separately.
+unguarded behavior. Spell-specific integration is not part of this API.
 
 `Script#with_execution_guard(policy)` installs an optional cooperative policy
 for that script until its block exits. `policy` must be a `Proc` accepting one
@@ -51,15 +50,18 @@ return promptly, and never send commands. Recursive sends cancel the scope with
 
 The block receives a cancellation handle. `guard.cancel!(:manual_hold)` latches
 cancellation; the next checkpoint raises `Interrupted`. Cancellation is shared
-across threads, and the first reason wins. Reasons must be short lowercase
-identifiers; invalid labels become `:cancelled`. Returning anything except `true`
-latches `:checkpoint_rejected` or `:command_rejected`. Callback exceptions become
-`:callback_error`; their original text and cause are not exposed by the
-interruption.
+across threads, and the first reason wins. Reasons must match
+`[a-z][a-z0-9_]*`, at most 64 characters; anything else becomes `:cancelled`.
+Returning anything except `true` latches `:checkpoint_rejected` or
+`:command_rejected`. Callback exceptions become `:callback_error`; their original
+text and cause are not exposed by the interruption. A checkpoint given a command
+that is neither `nil` nor a String latches `:invalid_command`.
 
 The scope checks both entry and successful block completion. Rescuing an
 interruption inside the block does not clear cancellation. Cleanup closes the
-handle and removes the policy even when the block raises. An overlapping or
+handle and removes the policy even when the block raises. After the scope exits
+the handle is closed; any later checkpoint on it raises `Interrupted` with reason
+`:closed`. An overlapping or
 nested guard on the same script raises `ArgumentError`.
 
 The policy belongs to the Script instance. Workers attributed to that script
@@ -144,8 +146,9 @@ scope to unknown descendants.
 
 Checks currently cover the game write seam, downstream `gets`/`gets?`, upstream
 and unique-script reads (`upstream_gets`, `unique_gets`, and their `?` polling
-forms), script pause checkpoints, and helpers routed through
-`Script.execution_sleep`.
+forms), script pause checkpoints, helpers routed through
+`Script.execution_sleep`, and `Lich::Util.capture_command`'s reply wait
+(`issue_command`).
 `script.check_execution_guard!` provides an explicit checkpoint, and
 `script.execution_sleep(seconds)` provides a cooperative finite wait. Guarded
 downstream reads, paused-script waits and execution sleeps poll at intervals of
