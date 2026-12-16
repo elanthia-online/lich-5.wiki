@@ -3,7 +3,7 @@
 > *Moved from lich-5 `docs/frontends/saved-frontend-editing.md` on 2026-11-17 (lich-5 `main` at `ef9059e`). The code is authoritative; if this page and the code disagree, the code wins and this page needs an update.*
 
 > [!NOTE]
-> **Using the WebUI beta?** Everything up to [In the WebUI beta](#in-the-webui-beta) describes the current release's GTK launcher. The WebUI beta replaces that launcher, so its editing, Manual Entry and regression-check steps are different; see [In the WebUI beta](#in-the-webui-beta). Frontend definitions, `frontends.yml` and argument handling are the same in both.
+> **Using the WebUI beta?** Everything up to [In the WebUI beta](#in-the-webui-beta) describes the current release's GTK launcher, which is still the launcher in Lich 5.26.0. The WebUI beta replaces that launcher, so its editing, Manual Entry and regression-check steps are different; see [In the WebUI beta](#in-the-webui-beta). Frontend definitions, `frontends.yml` and argument handling are the same in both.
 
 Open **Account Management > Accounts** and expand the account. Edit a character's
 **Frontend** cell using its dropdown. The choice saves when the cell edit is
@@ -116,7 +116,7 @@ Login save through the production notification and persistence paths.
 ## In the WebUI beta
 
 > [!WARNING]
-> **Not released yet.** This section describes the WebUI launcher on Lich 5 branch `webui/p27-beta-hardening` at commit `52ceca304f1074c5bc2f173234718a6b2a0bef98`, ahead of release. The GTK steps above still apply to the current release.
+> **Not released yet.** WebUI is not part of Lich 5.26.0. The earliest release that can include it is 5.27.0. This section describes the WebUI launcher on Lich 5 branch `webui/p27-beta-hardening` at commit `ec9347a4c5a61cf827b09566e6f111a01aaecf50`, ahead of release. The GTK steps above still apply to the current release.
 
 The WebUI beta replaces the GTK launcher described above. Frontend definitions, `frontends.yml`, argument handling and headless operation are unchanged. What differs:
 
@@ -134,4 +134,4 @@ The WebUI beta replaces the GTK launcher described above. Frontend definitions, 
 rspec spec/lib/common/webui_launcher_redux_spec.rb spec/lib/common/webui_launcher_workflows_spec.rb spec/lib/common/webui_launcher spec/lib/common/frontend_choices_spec.rb
 ```
 
-These tests isolate authentication, accounts and process launches. They cover character editing, supported-but-unavailable choices, cancellation, catalog updates and launch gating, without authenticating to a live game or reading player accounts. Browser and OS-window acceptance are separate; see [WebUI validation](https://github.com/elanthia-online/lich-5/blob/52ceca304f1074c5bc2f173234718a6b2a0bef98/spec/README.md#webui-validation) in `spec/README.md`. For script windows, see the [WebUI Script Author Guide](https://github.com/elanthia-online/lich-5/wiki/WebUI-Script-Author-Guide).
+These tests isolate authentication, accounts and process launches. They cover character editing, supported-but-unavailable choices, cancellation, catalog updates and launch gating, without authenticating to a live game or reading player accounts. Browser and OS-window acceptance are separate; see [WebUI validation](https://github.com/elanthia-online/lich-5/blob/ec9347a4c5a61cf827b09566e6f111a01aaecf50/spec/README.md#webui-validation) in `spec/README.md`. For script windows, see the [WebUI Script Author Guide](https://github.com/elanthia-online/lich-5/wiki/WebUI-Script-Author-Guide).

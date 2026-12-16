@@ -58,7 +58,7 @@ For individual methods, see the generated [API documentation](https://lich-5-doc
 
 | Page | What it covers |
 |---|---|
-| [WebUI script author guide](https://github.com/elanthia-online/lich-5/wiki/WebUI-Script-Author-Guide) | Building script windows with WebUI and converting GTK scripts. *Not released yet; published early so GTK conversions can start.* |
+| [WebUI script author guide](https://github.com/elanthia-online/lich-5/wiki/WebUI-Script-Author-Guide) | Building script windows with WebUI and converting GTK scripts. *Not released yet: not in 5.26.0, 5.27.0 at the earliest. Published early so GTK conversions can start.* |
 | [Script events](https://github.com/elanthia-online/lich-5/wiki/Script-Events) | `Events.on` / `Events.emit` / `Events.off`: notifications from one script to another. |
 | [Script execution guards](https://github.com/elanthia-online/lich-5/wiki/Script-Execution-Guards) | `Script#with_execution_guard`: command, time and cancellation limits a supervising script can place around helpers. |
 | [Map travel time estimates](https://github.com/elanthia-online/lich-5/wiki/Map-Travel-Time-Estimates) | `Map.estimate_time(path)` and its `from:` start room. |

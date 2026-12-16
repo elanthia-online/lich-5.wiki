@@ -21,7 +21,7 @@
 * [Mudlet with a screen reader](https://github.com/elanthia-online/lich-5/wiki/Lich-and-Mudlet-for-playing-Gemstone-Dragonrealms-with-a-screen-reader)
 
 **Script authors**
-* [WebUI guide (unreleased)](https://github.com/elanthia-online/lich-5/wiki/WebUI-Script-Author-Guide)
+* [WebUI guide (unreleased, 5.27.0 at the earliest)](https://github.com/elanthia-online/lich-5/wiki/WebUI-Script-Author-Guide)
 * [Script events](https://github.com/elanthia-online/lich-5/wiki/Script-Events)
 * [Script execution guards](https://github.com/elanthia-online/lich-5/wiki/Script-Execution-Guards)
 * [Map travel time estimates](https://github.com/elanthia-online/lich-5/wiki/Map-Travel-Time-Estimates)
