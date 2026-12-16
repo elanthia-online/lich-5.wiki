@@ -1,9 +1,11 @@
 # WebUI for Lich script authors
 
 > [!WARNING]
-> **Not released yet.** WebUI is still on a pull-request branch. It is published here early so script authors can start preparing GTK conversions. Names and behavior can still change before release. Check `Lich::API.webui_contract_version` in your Lich against the version below, and expect this page to be updated as the branch moves. On a release without WebUI, that method is undefined.
+> **Not released yet.** WebUI is not part of Lich 5.26.0. The earliest release that can include it is 5.27.0. Until then it lives in open pull requests [#1853](https://github.com/elanthia-online/lich-5/pull/1853), [#1854](https://github.com/elanthia-online/lich-5/pull/1854), [#1855](https://github.com/elanthia-online/lich-5/pull/1855), [#2423](https://github.com/elanthia-online/lich-5/pull/2423), [#2424](https://github.com/elanthia-online/lich-5/pull/2424) and [#2426](https://github.com/elanthia-online/lich-5/pull/2426). It is published here early so script authors can start preparing GTK conversions. Names and behavior can still change before release, and this page will be updated as the branch moves.
+>
+> Lich 5.26.0 ships the WebUI code but doesn't load it, which is why its changelog lists WebUI fixes. On 5.26.0, as on any release without WebUI, `Lich::API.webui_contract_version` is undefined. A build of the WebUI branch reports the Lich version it is based on (5.26.0 at the commit below). Check `Lich::API.webui_contract_version`, not the Lich version, and compare it with the contract version below.
 
-This guide describes the script-author API on Lich 5 branch `webui/p27-beta-hardening` at commit `52ceca304f1074c5bc2f173234718a6b2a0bef98` (WebUI contract `2.53.0`). This is branch behavior ahead of release. In a running Lich, call `Lich::API.webui_contract_version` to identify the loaded contract.
+This guide describes the script-author API on Lich 5 branch `webui/p27-beta-hardening` at commit `ec9347a4c5a61cf827b09566e6f111a01aaecf50` (WebUI contract `2.54.0`), the head of #2426 after the branch was rebased onto v5.26.0. This is branch behavior ahead of release. In a running Lich, call `Lich::API.webui_contract_version` to identify the loaded contract.
 
 Contents
 
@@ -174,6 +176,8 @@ These calls are on `Lich::API`. Module helpers such as `close` are on `Lich::Web
 
 The builder returns a draft reference with a component ID (`.cid`). The ID comes from the parent, type and explicit `key:` or position among unkeyed siblings. Pass draft references to the current render's submission helpers and use their CIDs in callbacks. Use `ui.collection(items) { |item, index| ... }` for variable-length lists. Every child added to that collection's parent must have a key. Use a stable record ID to preserve identity when items reorder. Duplicate IDs, such as the same type and key under one parent, raise `IdentityError`.
 
+A control's ID can change because an unkeyed sibling was added or removed before it, for example when a status line appears above a form. When that happens, the viewer's state stays with the control: typed text, ticks, selections, unsent drafts and keyboard focus. A control whose key changes is a new control. An unkeyed control that moved among its siblings is not followed. Neither is one that can no longer be told apart from a look-alike. Give rows and repeated controls keys.
+
 ### Reading input values
 
 An `on: { event_name: proc { |ev| ... } }` callback receives an event context. Use `ev.payload` for validated event-specific fields, `ev.viewer_id` to identify the originating attachment, and `ev.component.cid` for the current control when present. For example, a text input's `change` handler reads `ev.payload[:value]`. `change_mode: :commit` uses the browser's committed change event, and `:input` also reports changes while typing.
@@ -200,9 +204,9 @@ A `password_input` has no initial `value:` property. Include it in a button's su
 
 ### Reading or changing a rendered property
 
-`page.get(cid, property = :value, viewer: nil)` returns a property value. `page.set(cid, property, value, viewer: nil)` validates and schedules a refresh, returning nil. `:value` maps to `:checked` for checkbox-style controls and `:selected` for radio groups. For viewer-scoped properties, use the callback's viewer context or supply an attached viewer ID outside a viewer callback, even when only one viewer is open. Sensitive values use the submission path.
+`page.get(cid, property = :value, viewer: nil)` returns a property value. `page.set(cid, property, value, viewer: nil, refresh: true)` validates and schedules a refresh, returning nil. Leave `refresh:` at its default. The imperative adapter passes `false` because it publishes its own render after the callback. `:value` maps to `:checked` for checkbox-style controls and `:selected` for radio groups. For viewer-scoped properties, use the callback's viewer context or supply an attached viewer ID outside a viewer callback, even when only one viewer is open. Sensitive values use the submission path.
 
-A refresh rebuilds shared state and supplies defaults for new inputs and attachments. Existing viewer state for stable input CIDs is generally retained. For an explicit Reset, set the affected properties for that viewer or change the input keys to create new identities and defaults. A shared-property `set` is itself an override on future renders for the same CID, so use render-owned state for ordinary display updates.
+A refresh rebuilds shared state and supplies defaults for new inputs and attachments. A viewer keeps its existing state for an input, including when the input's ID moved (see [Keys and identity](#keys-and-identity)). When a control disappears, its viewer values are set aside. They come back only if a control reappears in the same place and declares the same values. A control anywhere else starts from the values the render declares. For an explicit Reset, set the affected properties for that viewer or change the input keys to create new identities and defaults. A shared-property `set` is itself an override on future renders for the same CID, so use render-owned state for ordinary display updates.
 
 ### Layout example
 
@@ -237,7 +241,7 @@ This fragment goes in a render block. The script thread handles `sell_requests` 
 
 ### Imperative adapter
 
-`adapter = Lich::API.webui_adapter(owner: owner, viewer: nil)` creates the migration port. Typical operations are `create(type, props)` (returns a handle), `attach(parent, child, index = nil, placement: nil)`, `bind(handle, event, callable)` (returns a binding ID), `unbind(binding_id)`, `get(handle, property)`, `set(handle, property, value)` and `destroy(handle)`. Handles belong to one adapter. To change a published viewer-local property, supply the adapter's `viewer:` or act in the originating callback. Before publication, unattributed writes can initialize defaults. Viewer-local reads require viewer attribution.
+`adapter = Lich::API.webui_adapter(owner: owner, viewer: nil)` creates the migration port. Typical operations are `create(type, props)` (returns a handle), `attach(parent, child, index = nil, placement: nil)`, `bind(handle, event, callable)` (returns a binding ID), `unbind(binding_id)`, `get(handle, property)`, `set(handle, property, value)` and `destroy(handle)`. Handles belong to one adapter. To change a published viewer-local property, supply the adapter's `viewer:` or act in the originating callback. Before publication, unattributed writes can initialize defaults. Viewer-local reads require viewer attribution. Writes made during one callback, including a published control's viewer values and GTK shim widget writes, go out together in one render after the callback returns. On a native page, each `page.set` schedules its own refresh.
 
 The first valid publication of a `:page` root requests a host-owned window. `present(root_handle)` requests presentation again after pending state is published. Destroying a root closes its published page. Consult `lib/webui/adapter.rb` and `lib/webui/adapter/` for migration-specific operations.
 
@@ -502,7 +506,7 @@ The first Save or Cancel outcome wins. A closed window cancels via its callback.
 
 ### Where to look in the source
 
-These paths also exist on `main`, where the WebUI code is dormant until activation. The behavior this page describes is on the [WebUI branch](https://github.com/elanthia-online/lich-5/tree/52ceca304f1074c5bc2f173234718a6b2a0bef98/), so read the files there.
+These paths also exist on `main` and in v5.26.0, which ship the WebUI code dormant until activation. The behavior this page describes is on the [WebUI branch](https://github.com/elanthia-online/lich-5/tree/ec9347a4c5a61cf827b09566e6f111a01aaecf50/), so read the files there.
 
 - `lib/api/webui.rb`: the public author API (`webui_page`, `webui_adapter`, `webui_start`, `webui_open`, `webui_refresh`, `webui_modal`, `webui_schema`, `webui_terminate_owner`).
 - `lib/webui.rb`: module-level helpers including `close`, `callback_queue`, `callback_scheduler`, `before_owner_terminate`.
@@ -510,7 +514,7 @@ These paths also exist on `main`, where the WebUI code is dormant until activati
 - `lib/webui/tree_builder.rb`: the render DSL (`component`, `collection`, `submit`, facilities).
 - `lib/webui/settings_form.rb`, `lib/webui/list_settings_form.rb`: the ready-made forms.
 - `lib/common/script_scope/gtk/`: the shim, one file per GTK family.
-- [Section 7](#7-hosting-compatibility-policy-and-lifecycle-details) of this page (formerly the branch's `docs/webui-integration.md`) and [`docs/engine/gtk-hardening.md`](https://github.com/elanthia-online/lich-5/blob/52ceca304f1074c5bc2f173234718a6b2a0bef98/docs/engine/gtk-hardening.md): hosting, compatibility policy and lifecycle.
+- [Section 7](#7-hosting-compatibility-policy-and-lifecycle-details) of this page (formerly the branch's `docs/webui-integration.md`) and [`docs/engine/gtk-hardening.md`](https://github.com/elanthia-online/lich-5/blob/ec9347a4c5a61cf827b09566e6f111a01aaecf50/docs/engine/gtk-hardening.md): hosting, compatibility policy and lifecycle.
 - `bench/native_webui_smoke.rb`: an interactive macOS/Windows check with a native page and a shim window.
 
 ---
@@ -525,6 +529,7 @@ These paths also exist on `main`, where the WebUI code is dormant until activati
 - Do not create a private WebUI server per script, or stop the shared service to close one owner's UI.
 - Scripts keep their own calculations, ordering, validation, persistence and Save/Cancel behavior. Viewer drafts and selection belong to each attachment; the authoritative model belongs to the owner. Use submitted values and the originating event's viewer context rather than guessing which browser owns an edit.
 - Callbacks and background renders run on a host thread outside the script's own thread group. There, `Script.current` is nil, `fput` and pause context are unavailable, and `echo` loses the script's name and prints "(unknown script)".
+- An event can arrive after the page it was sent from has been re-rendered. A checkbox or toggle `change`, or a press of a button that submits nothing, then runs against the current page if its control is still there, even if the control's CID moved. The callback receives the current control. Other stale events are refused, including text, table, drop and submitting-button events, and the browser may retry them against the newer page. In a callback, read your script's current state instead of assuming the page the user saw.
 - A callback must not wait for work queued behind itself. Use the owner scheduler for deferred work and asynchronous modal completion instead of blocking the dispatcher.
 - Modal viewer presence is checked when the modal opens, and again when the owner's last viewer is lost. A window opened moments earlier counts as no viewer until it attaches, so use `no_viewer: :wait` for a modal raised right after opening its window.
 - Owner termination refuses new work, cancels modals and scheduled callbacks, revokes registered files, closes owned windows and unregisters pages. A restarted script is a new owner. Ordinary connection loss can resume for a bounded period; an explicit close is different from a temporary disconnection.
