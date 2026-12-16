@@ -8,6 +8,8 @@ The launcher window should pop up. It opens on the **Saved Entry** tab, which sa
 
 > Note: these screenshots are from an older Lich. The current launcher also has **Account Management** and **Frontends** tabs, but the Manual Entry steps are the same.
 
+> Note: the WebUI launcher is not part of Lich 5.26.0. The earliest release that can include it is 5.27.0. It replaces this GTK window with a web page in its own window. It has the same four tabs, and on an install with no saved entries it opens on **Manual Entry**. The steps are the same: fill in **User ID** and **Password**, click **Connect**, pick your character from the **Character** list, choose a **Front end** under **Launch Options**, then click **Play**.
+
 ![Lich Launcher window](https://github.com/rpherbig/dr-scripts/assets/93822896/128d5e12-ff4c-4ace-9c5d-593ddb7724f9)
 
 Fill in your account name (**User ID**) and **Password**, then click **Connect**.

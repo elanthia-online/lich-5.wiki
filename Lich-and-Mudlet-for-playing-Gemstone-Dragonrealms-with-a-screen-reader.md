@@ -12,6 +12,8 @@ When we combine Lich, and Mudlet, we have an excellent platform for someone to p
 > 3. Invoke OCR on your screen reader, preferably on the entire window. For NVDA this involves object navigating to the level of the lich window and using NVDA+r.
 > 4. Find your character name in the resulting output, either route mouse (NVDA+shift+m) or don't (JAWS moves mouse by itself) and click.
 > 5. Do the same for the "Save this info for quick game entry" checkbox, and subsequently the "Play" button.
+>
+> The WebUI launcher is not part of Lich 5.26.0. The earliest release that can include it is 5.27.0. It is a web page in its own window, not a GTK window, and it opens on **Manual Entry** when nothing is saved. The steps above were written for the GTK launcher and have not been re-tested with the WebUI one.
 
 If you are not familiar with Mudlet, the [writeup on the Mudlet wiki on using Screenreaders](https://wiki.mudlet.org/w/Manual:Screen_Readers) is highly recommended.
 
