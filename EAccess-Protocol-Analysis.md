@@ -3,6 +3,8 @@
 > *Moved from lich-5 `docs/connection/eaccess-protocol-analysis.md` on 2026-11-17 (lich-5 `main` at `ef9059e`). The code is authoritative; if this page and the code disagree, the code wins and this page needs an update.*
 
 > *Probed: around 2026-06-28 (lich-5 #1384, character generator support). Server responses below are point-in-time observations and have not been re-checked since.*
+>
+> *Re-probed on 2026-12-20 (lich-5 #2691): session key reuse across consecutive logins, and repeated generator entry. See "Repeated generator entry reuses the session key" under the `L` command.*
 
 ## Overview
 
@@ -48,7 +50,7 @@ Request: `A\t{ACCOUNT}\t{HASHED_PASSWORD}`
 Response (success): `A\t{ACCOUNT}\tKEY\t{SESSION_KEY}\t{ACCOUNT_HOLDER_NAME}`
 Response (failure): Error code (e.g., `REJECT`, `NORECORD`, `INVALID`, `PASSWORD`)
 
-The session key is a 32-character hex string reused later in the `L` command response. The account holder's real name is returned in the success response.
+The session key is a 32-character hex string reused later in the `L` command response (confirmed 2026-12-20: the `KEY` in `L\tOK` equalled the `A` session key on every login probed). Two consecutive logins to the same account returned the same session key; see "Repeated generator entry reuses the session key" under the `L` command. The account holder's real name is returned in the success response.
 
 ---
 
@@ -198,6 +200,13 @@ Selects a character and returns game server connection details. Observed respons
 **Character code `0` enters the character generator.** Sending `L\t0\tSTORM` bypasses character selection entirely and returns valid connection details that lead to the character creation flow on the game server. This works even when the account has no characters on the selected instance, and even when `F` returned `NEW_TO_GAME`, provided the account has a creation entitlement (a paid tier or a `TRIAL` grant; see the `G` command).
 
 **Generator entry can be refused: `L\tPROBLEM\t1`.** When the account has no entitlement to create on the instance (the `G` tier is `UNKNOWN`, e.g. unsubscribed Fallen/Shattered), `L\t0\tSTORM` returns `L\tPROBLEM\t1` instead of `L\tOK\t...`. Note this still begins with `L\t`, so a guard of the form `response =~ /^L\t/` accepts it and then parses a garbage launch payload (`{"l"=>nil, "problem"=>nil, "1"=>nil}`). Lich requires `^L\tOK\t`. On the generator path, `L\tPROBLEM` raises `GENERATOR_NOT_AVAILABLE` ("account not entitled to create a character on this instance"), a fatal error that is not retried. On a normal login it fails the `l_response` stage (see [EAccess Failure Diagnostics](https://github.com/elanthia-online/lich-5/wiki/EAccess-Failure-Diagnostics)).
+
+**Repeated generator entry reuses the session key.** Probed 2026-12-20 for lich-5 #2691 (the WebUI launcher's persistent mode logs in with `generator: true` and leaves that launch data unused, then a spawned `--login NEW --account=` child logs in again). Two full `K`...`L\t0\tSTORM` logins were run back to back on GST for one account, through Lich 5.26.0's `EAccess.auth(generator: true)`, with no game-server connection. The probe was run twice, about 20 seconds apart, with the same result each time:
+
+- Both logins returned `L\tOK` with full launch data (`GAMEHOST`, `GAMEPORT`, `KEY`, and the other fields listed above), each in about 2 seconds. The earlier unused key did not cause a refusal or a `PROBLEM`.
+- The second login's `KEY` was identical to the first's, and each `L` reply's `KEY` matched that login's `A` session key.
+
+So a login that follows an unused generator login gets the same key, not a second one, and only the client that connects to the game server uses it. Not covered: whether the game server accepts the key and starts the creation flow, production instances (GS3, DR), and longer gaps between the two logins. Whether the reuse also holds between non-generator logins was not separately checked.
 
 ---
 
